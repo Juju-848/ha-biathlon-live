@@ -3,7 +3,7 @@
   "name": "Biathlon Live",
   "codeowners": [],
   "config_flow": true,
-  "documentation": "https://biathlonresults.com",
+  "documentation": "https://github.com/Juju-848/ha-biathlon-live",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "requirements": [],

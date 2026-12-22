@@ -7,7 +7,7 @@ Calendrier et classements de la **Coupe du monde de biathlon**, avec les dates d
 ## Installation (Marketplace)
 
 1. Dans Home Assistant, ouvre le **Marketplace**, puis le menu ⋮ → **Ajouter grâce à un lien GitHub**.
-2. Colle l'adresse de ce dépôt et valide.
+2. Colle `https://github.com/Juju-848/ha-biathlon-live` et valide.
 3. Ouvre **Biathlon Live** dans le Marketplace et clique sur **Télécharger**.
 4. **Redémarre** Home Assistant.
 5. **Paramètres → Appareils et services → Ajouter une intégration → Biathlon Live**.
