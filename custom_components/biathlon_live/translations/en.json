@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Biathlon Live",
+        "description": "Add the Biathlon World Cup calendar and standings?"
+      }
+    }
+  }
+}

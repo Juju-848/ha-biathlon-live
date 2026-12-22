@@ -1,0 +1,60 @@
+# Carte « Classement biathlon » : pour les hommes puis les femmes, podium avec photos,
+# tous les Français classés et les athlètes choisis dans les listes « Suivi ».
+# Aucune carte personnalisée nécessaire.
+type: vertical-stack
+cards:
+  - type: markdown
+    content: |
+      {%- set nationalites = ['FRA'] -%}
+      {%- macro photo(r, l) -%}
+      {%- if r.photo %}<img src="{{ r.photo }}" width="{{ l }}" alt="{{ r.nom }}">{% endif -%}
+      {%- endmacro -%}
+      {%- macro drapeau(iso) -%}
+      {%- if iso %}<img src="https://flagcdn.com/w40/{{ iso | lower }}.png" width="18" alt="{{ iso }}">{% endif -%}
+      {%- endmacro -%}
+      {%- macro marche(r, medaille, taille) -%}
+      <td align="center" valign="bottom" width="33%">{{ photo(r, taille) }}<br>{{ medaille }} <b>{{ r.nom }}</b><br>{{ drapeau(r.pays_iso) }} {{ r.pays }}<br><b>{{ r.points }} pts</b></td>
+      {%- endmacro -%}
+      {%- for cat in ['hommes','femmes'] %}
+      {%- set st = 'sensor.biathlon_classement_' ~ cat -%}
+      {%- set rows = state_attr(st,'classement') or [] -%}
+      {%- set suivis = [1,2,3] | map('regex_replace','^','select.biathlon_suivi_' ~ cat ~ '_') | map('states') | list %}
+      ## 🏆 {{ cat | capitalize }} – {{ 'classement final ' if state_attr(st,'saison_precedente') }}{{ state_attr(st,'saison') }}
+
+      {% if rows | count >= 3 -%}
+      <table width="100%"><tr>
+      {{ marche(rows[1], '🥈', 80) }}
+      {{ marche(rows[0], '🥇', 110) }}
+      {{ marche(rows[2], '🥉', 80) }}
+      </tr></table>
+      {%- else -%}
+      *Classement pas encore disponible.*
+      {%- endif %}
+
+      {% set autres = rows[3:] | selectattr('pays','in',nationalites) | list
+                    + rows[3:] | rejectattr('pays','in',nationalites) | selectattr('nom','in',suivis) | list -%}
+      {% if autres %}
+      | Pos | | Athlète | Pts | Écart |
+      |:-:|:-:|:--|--:|--:|
+      {% for r in autres | sort(attribute='position') -%}
+      | **{{ r.position }}** | {{ photo(r, 44) }} | {{ drapeau(r.pays_iso) }} **{{ r.nom }}** | **{{ r.points }}** | -{{ r.ecart_leader }} |
+      {% endfor %}
+      {%- endif %}
+      {% endfor %}
+  # Choix des athlètes à ajouter sous les podiums (les Français y sont toujours)
+  - type: entities
+    title: Ajouter des athlètes
+    state_color: false
+    entities:
+      - entity: select.biathlon_suivi_hommes_1
+        name: Homme 1
+      - entity: select.biathlon_suivi_hommes_2
+        name: Homme 2
+      - entity: select.biathlon_suivi_hommes_3
+        name: Homme 3
+      - entity: select.biathlon_suivi_femmes_1
+        name: Femme 1
+      - entity: select.biathlon_suivi_femmes_2
+        name: Femme 2
+      - entity: select.biathlon_suivi_femmes_3
+        name: Femme 3

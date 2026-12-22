@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Biathlon Live",
+        "description": "Ajouter le calendrier et les classements de la Coupe du monde de biathlon ?"
+      }
+    }
+  }
+}

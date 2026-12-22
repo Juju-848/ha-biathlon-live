@@ -1,0 +1,66 @@
+# Carte « Calendrier biathlon » : prochaine étape (compte à rebours + horaires)
+# et liste des étapes à venir, Championnats du monde compris.
+# Aucune carte personnalisée nécessaire.
+# Tableau de bord > Modifier > Ajouter une carte > Manuel, puis coller ce contenu.
+type: vertical-stack
+cards:
+  - type: markdown
+    content: |
+      {%- set mois = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'] -%}
+      {%- set jours = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'] -%}
+      {%- set et = states.sensor.biathlon_prochaine_etape -%}
+      {%- set cal = state_attr('sensor.biathlon_etapes_restantes','calendrier') or [] -%}
+      {%- macro drapeau(iso, l=28) -%}
+      {%- if iso %}<img src="https://flagcdn.com/w80/{{ iso | lower }}.png" width="{{ l }}" alt="{{ iso }}">{% endif -%}
+      {%- endmacro -%}
+      {%- macro dates(d1, d2) -%}
+      {%- set a = as_datetime(d1) | as_local -%}{%- set b = as_datetime(d2) | as_local -%}
+      {%- if a.date() == b.date() -%}{{ b.day }} {{ mois[b.month-1] }}
+      {%- elif a.month == b.month -%}{{ a.day }}–{{ b.day }} {{ mois[b.month-1] }}
+      {%- else -%}{{ a.day }} {{ mois[a.month-1] }} – {{ b.day }} {{ mois[b.month-1] }}{%- endif -%}
+      {%- endmacro -%}
+      {%- if et and et.attributes.get('debut') -%}
+      {%- set a = et.attributes -%}
+      {%- set debut = as_datetime(a.debut) -%}
+      <h2>{{ drapeau(a.pays_iso, 40) }}&nbsp; {{ et.state }}</h2>
+
+      **{{ 'Étape ' ~ a.manche if a.manche else '🏆 Grand championnat' }}** · {{ a.pays }}<br>
+      📅 {{ dates(a.debut, a.fin) }} {{ (debut | as_local).year }}
+
+      {% if a.en_cours -%}
+      <ha-alert alert-type="success" title="Étape en cours !"></ha-alert>
+      {%- else -%}
+      {%- set restant = debut - now() -%}
+      <ha-alert alert-type="info" title="Dans {{ restant.days }} jour{{ 's' if restant.days > 1 }} et {{ (restant.seconds // 3600) }} h"></ha-alert>
+      {%- endif %}
+
+      {% if a.courses %}
+      | | Course | Heure |
+      |:--|:--|--:|
+      {% for c in a.courses -%}
+      {%- set d = as_datetime(c.debut) | as_local -%}
+      {%- set passee = as_datetime(c.fin) < now() -%}
+      | {{ jours[d.weekday()] }} {{ d.day }} | {{ '✅ ' ~ c.nom if passee else '**' ~ c.nom ~ '**' }} | {{ d.strftime('%H:%M') }} |
+      {% endfor %}
+      {%- else -%}
+      *Horaires des courses pas encore publiés.*
+      {%- endif %}
+      {%- else -%}
+      ## 🎿 Biathlon
+      Aucune étape à venir pour le moment.
+      {%- endif %}
+
+      {% set suite = cal | selectattr('fin','gt', now().isoformat()) | list -%}
+      {% if suite | count > 1 %}
+      ### À venir
+      | # | | Étape | Dates |
+      |:-:|:-:|:--|--:|
+      {% for e in suite[1:] -%}
+      | {{ e.manche or '🏆' }} | {{ drapeau(e.pays_iso, 26) }} | **{{ e.nom }}** | {{ dates(e.debut, e.fin) }} |
+      {% endfor %}
+      {% endif %}
+  # Vue « agenda » native avec les courses (facultatif : supprime ce bloc si tu n'en veux pas)
+  - type: calendar
+    initial_view: listWeek
+    entities:
+      - calendar.biathlon_courses
