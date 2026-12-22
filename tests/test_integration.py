@@ -136,3 +136,21 @@ async def test_config_flow(hass: HomeAssistant, aioclient_mock, freezer):
     flow = await hass.config_entries.flow.async_init("biathlon_live", context={"source": "user"})
     done = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
     assert done["type"] == "create_entry" and done["title"] == "Biathlon"
+
+
+async def test_js_cards(hass: HomeAssistant, aioclient_mock, freezer, hass_client):
+    """Les cartes JavaScript sont servies, à la version du manifest, avec les données attendues."""
+    freezer.move_to("2026-12-22T10:00:00+01:00")
+    await _setup(hass, aioclient_mock)
+    folder = ROOT.parent / "custom_components/biathlon_live"
+    version = json.loads((folder / "manifest.json").read_text())["version"]
+    client = await hass_client()
+    resp = await client.get("/biathlon_live/biathlon-live-cards.js")
+    assert resp.status == 200 and f'CARDS_VERSION = "{version}"' in await resp.text()
+
+    cal = hass.states.get("sensor.biathlon_etapes_restantes").attributes["calendrier"]
+    assert [len(e["courses"]) for e in cal] == [6, 6, 6, 4, 6, 6, 6, 12, 6, 6, 6]
+    rows = hass.states.get("sensor.biathlon_classement_hommes").attributes["classement"]
+    perrot = next(r for r in rows if r["nom"] == "Eric Perrot")
+    assert perrot["prenom"] == "Eric" and perrot["nom_famille"] == "Perrot"
+    assert perrot["disciplines"]["SP"] == {"position": 1, "points": 200}

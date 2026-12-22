@@ -17,13 +17,14 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     API_BASE,
+    DISCIPLINE_STANDINGS,
     DOMAIN,
     LEVEL_WORLD_CUP,
     STANDINGS,
     UPDATE_INTERVAL,
     UPDATE_INTERVAL_RACE,
 )
-from .parse import parse_stage, parse_standings
+from .parse import parse_discipline, parse_stage, parse_standings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,13 +87,21 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
         return races
 
     async def _standings(self, season_id: str) -> dict[str, list[dict[str, Any]]]:
-        return {
-            key: parse_standings(
-                await self._get("CupResults", {"CupId": f"BT{season_id}SWRLCP__{code}"}),
-                nations=key.startswith("nations"),
-            )
-            for key, code in STANDINGS.items()
-        }
+        async def cup(code: str) -> Any:
+            return await self._get("CupResults", {"CupId": f"BT{season_id}SWRLCP__{code}"})
+
+        standings: dict[str, list[dict[str, Any]]] = {}
+        for key, code in STANDINGS.items():
+            raw = await cup(code)
+            nations = key.startswith("nations")
+            disciplines = {}
+            if not nations and (raw or {}).get("Rows"):
+                # code[:2] : catégorie (SM ou SW)
+                disciplines = {
+                    d: parse_discipline(await cup(f"{code[:2]}{d}")) for d in DISCIPLINE_STANDINGS
+                }
+            standings[key] = parse_standings(raw, nations, disciplines)
+        return standings
 
     async def _async_update_data(self) -> BiathlonData:
         seasons = sorted(

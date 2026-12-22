@@ -96,9 +96,23 @@ def parse_stage(raw: dict[str, Any], races_raw: list[dict[str, Any]]) -> dict[st
     }
 
 
-def parse_standings(raw: dict[str, Any] | None, nations: bool = False) -> list[dict[str, Any]]:
+def parse_discipline(raw: dict[str, Any] | None) -> dict[str, dict[str, int | None]]:
+    """Position et points par athlète dans un classement de discipline."""
+    return {
+        x["IBUId"]: {"position": _int(x.get("Rank")), "points": _int(x.get("Score")) or 0}
+        for x in (raw or {}).get("Rows") or []
+        if x.get("IBUId")
+    }
+
+
+def parse_standings(
+    raw: dict[str, Any] | None,
+    nations: bool = False,
+    disciplines: dict[str, dict[str, dict[str, int | None]]] | None = None,
+) -> list[dict[str, Any]]:
     """Lignes d'un classement de /CupResults."""
     out: list[dict[str, Any]] = []
+    disciplines = disciplines or {}
     for x in (raw or {}).get("Rows") or []:
         ibu_id = x.get("IBUId")
         nat = x.get("Nat") or ""
@@ -114,7 +128,12 @@ def parse_standings(raw: dict[str, Any] | None, nations: bool = False) -> list[d
             given = (x.get("GivenName") or "").strip()
             family = (x.get("FamilyName") or "").strip().title()
             row["nom"] = f"{given} {family}".strip() or x.get("Name")
+            row["prenom"] = given
+            row["nom_famille"] = family
             row["photo"] = PHOTO_URL.format(ibu_id) if ibu_id else None
+            row["disciplines"] = {
+                code: ranks[ibu_id] for code, ranks in disciplines.items() if ibu_id in ranks
+            }
         out.append(row)
     out.sort(key=lambda r: r["position"] or 999)
     leader = out[0]["points"] if out else 0

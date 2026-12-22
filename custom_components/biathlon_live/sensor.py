@@ -135,7 +135,9 @@ class RemainingStagesSensor(BiathlonEntity, SensorEntity):
         return {
             "saison": data.saison,
             "total_etapes": len(data.etapes),
-            "calendrier": [_stage_attr(e) for e in data.etapes],
+            "calendrier": [
+                {**_stage_attr(e), "courses": _races_attr(e)} for e in data.etapes
+            ],
         }
 
 

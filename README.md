@@ -25,8 +25,8 @@ Copie le dossier `custom_components/biathlon_live` dans `/config/custom_componen
 | `calendar.biathlon_courses` | course suivante | un évènement par course |
 | `sensor.biathlon_prochaine_etape` | ex. « Pokljuka » | type, manche, pays, debut, fin, en_cours, courses |
 | `sensor.biathlon_prochaine_course` | horodatage | course, categorie, etape |
-| `sensor.biathlon_etapes_restantes` | nombre | calendrier (liste complète) |
-| `sensor.biathlon_classement_hommes` / `_femmes` | leader | saison, saison_precedente, classement (position, nom, pays, points, écart, photo) |
+| `sensor.biathlon_etapes_restantes` | nombre | calendrier (liste complète, avec les courses) |
+| `sensor.biathlon_classement_hommes` / `_femmes` | leader | saison, saison_precedente, classement (position, nom, pays, points, écart, photo, disciplines) |
 | `sensor.biathlon_classement_nations_hommes` / `_femmes` | nation en tête | classement |
 | `select.biathlon_suivi_hommes_1` à `_3`, `select.biathlon_suivi_femmes_1` à `_3` | athlète choisi ou « Aucun » | athlètes ajoutés à la carte du classement |
 
@@ -39,12 +39,34 @@ Copie le dossier `custom_components/biathlon_live` dans `/config/custom_componen
 
 ## Cartes de tableau de bord
 
-Deux cartes à coller (**Modifier le tableau de bord → Ajouter une carte → Manuel**), avec des cartes natives uniquement :
+L'intégration installe elle-même 3 cartes (aucune ressource à ajouter) : **Modifier le tableau de bord → Ajouter une carte**, puis cherche « Biathlon ». Chacune a un éditeur visuel et s'adapte au thème clair ou sombre et à la largeur de l'écran.
 
-- [`carte_calendrier.yaml`](dashboard/carte_calendrier.yaml) : prochaine étape avec compte à rebours et horaires, puis les étapes suivantes.
-- [`carte_classement.yaml`](dashboard/carte_classement.yaml) : podiums hommes et femmes avec photos, tous les Français classés et les athlètes suivis. Pour une autre nationalité, change `nationalites = ['FRA']`.
+| Carte | Contenu |
+|---|---|
+| `custom:biathlon-stage-card` | Étape à venir ou en cours : compte à rebours jusqu'à la prochaine course, une cible par course (blanche une fois courue), horaires dépliables |
+| `custom:biathlon-standings-card` | Classement général hommes / femmes : podium avec photos, athlètes des pays choisis (France par défaut) et athlètes suivis, classement complet. Clic sur un athlète : sprint, poursuite, individuel, mass start |
+| `custom:biathlon-calendar-card` | Étapes à venir, Championnats du monde compris ; clic sur une étape : horaires des courses |
 
-Les drapeaux viennent de flagcdn.com et les photos de l'IBU : le navigateur doit avoir accès à Internet.
+```yaml
+# Options communes
+affichage: complet       # complet ou compact
+on_click: deplier        # deplier, plus_d_infos (fiche de l'entité) ou aucun
+# Étape
+horaires: replie         # replie, deplie ou masque
+# Classement
+categorie: les_deux      # les_deux (onglets), hommes ou femmes
+nationalites: [FRA]
+athletes: [Campbell Wright, Elvira Oeberg]
+podium: true
+bouton_tout: true
+# Calendrier
+nombre: 5
+afficher_passes: false
+```
+
+Les athlètes choisis dans les listes `select.biathlon_suivi_*` s'affichent aussi. Couleur d'accent : variable de thème `biathlon-accent-color`. Les drapeaux viennent de flagcdn.com et les photos de l'IBU : le navigateur doit avoir accès à Internet.
+
+Le dossier [`dashboard/`](dashboard/) contient aussi deux cartes Markdown, sans JavaScript.
 
 ## Tests
 

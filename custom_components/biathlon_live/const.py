@@ -18,6 +18,9 @@ STANDINGS: dict[str, str] = {
     "nations_femmes": "SWNC",
 }
 
+# Classements par discipline, joints au général de chaque athlète
+DISCIPLINE_STANDINGS: tuple[str, ...] = ("SP", "PU", "IN", "MS")
+
 DISCIPLINES: dict[str, str] = {
     "SP": "Sprint",
     "PU": "Poursuite",
