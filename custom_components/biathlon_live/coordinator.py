@@ -20,11 +20,12 @@ from .const import (
     DISCIPLINE_STANDINGS,
     DOMAIN,
     LEVEL_WORLD_CUP,
+    PHOTO_URL,
     STANDINGS,
     UPDATE_INTERVAL,
     UPDATE_INTERVAL_RACE,
 )
-from .parse import parse_discipline, parse_stage, parse_standings
+from .parse import parse_discipline, parse_photo_url, parse_stage, parse_standings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -62,6 +63,7 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
         self._session = async_get_clientsession(hass)
         # Épreuves des étapes terminées : elles ne changent plus
         self._past_races: dict[str, list[dict[str, Any]]] = {}
+        self._photo_url = PHOTO_URL
 
     async def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         try:
@@ -86,6 +88,15 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
             self._past_races[event_id] = races
         return races
 
+    async def _update_photo_url(self, rows: list[dict[str, Any]]) -> None:
+        """Suit l'adresse des photos : l'IBU l'a déjà changée en cours de saison."""
+        try:
+            athlete = await self._get("CISBios", {"IBUId": rows[0]["IBUId"]})
+        except UpdateFailed as err:
+            _LOGGER.debug("Adresse des photos non vérifiée : %s", err)
+            return
+        self._photo_url = parse_photo_url(athlete) or self._photo_url
+
     async def _standings(self, season_id: str) -> dict[str, list[dict[str, Any]]]:
         async def cup(code: str) -> Any:
             return await self._get("CupResults", {"CupId": f"BT{season_id}SWRLCP__{code}"})
@@ -96,11 +107,13 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
             nations = key.startswith("nations")
             disciplines = {}
             if not nations and (raw or {}).get("Rows"):
+                if key == "hommes":
+                    await self._update_photo_url(raw["Rows"])
                 # code[:2] : catégorie (SM ou SW)
                 disciplines = {
                     d: parse_discipline(await cup(f"{code[:2]}{d}")) for d in DISCIPLINE_STANDINGS
                 }
-            standings[key] = parse_standings(raw, nations, disciplines)
+            standings[key] = parse_standings(raw, nations, disciplines, self._photo_url)
         return standings
 
     async def _async_update_data(self) -> BiathlonData:

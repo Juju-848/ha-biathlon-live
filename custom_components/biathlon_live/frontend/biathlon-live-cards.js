@@ -7,7 +7,7 @@
  *   custom:biathlon-calendar-card   Étapes de la saison, Championnats du monde compris
  */
 
-const CARDS_VERSION = "0.1.1";
+const CARDS_VERSION = "0.1.2";
 
 // Home Assistant remplace le registre des éléments (window.customElements) à son démarrage.
 // Une carte déclarée avant ce moment lui reste inconnue (« Erreur de configuration »).

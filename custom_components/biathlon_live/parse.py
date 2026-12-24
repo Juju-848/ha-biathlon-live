@@ -12,7 +12,6 @@ from .const import (
     DISCIPLINES,
     DURATIONS,
     ISO2,
-    PHOTO_URL,
     PLACES,
 )
 
@@ -105,10 +104,19 @@ def parse_discipline(raw: dict[str, Any] | None) -> dict[str, dict[str, int | No
     }
 
 
+def parse_photo_url(raw: dict[str, Any] | None) -> str | None:
+    """Modèle d'adresse des photos, d'après la fiche d'un athlète (/CISBios)."""
+    ibu_id, url = (raw or {}).get("IBUId"), (raw or {}).get("PhotoURI")
+    if not ibu_id or not url or ibu_id not in url:
+        return None
+    return url.replace(ibu_id, "{}")
+
+
 def parse_standings(
     raw: dict[str, Any] | None,
     nations: bool = False,
     disciplines: dict[str, dict[str, dict[str, int | None]]] | None = None,
+    photo_url: str | None = None,
 ) -> list[dict[str, Any]]:
     """Lignes d'un classement de /CupResults."""
     out: list[dict[str, Any]] = []
@@ -130,7 +138,7 @@ def parse_standings(
             row["nom"] = f"{given} {family}".strip() or x.get("Name")
             row["prenom"] = given
             row["nom_famille"] = family
-            row["photo"] = PHOTO_URL.format(ibu_id) if ibu_id else None
+            row["photo"] = photo_url.replace("{}", ibu_id) if photo_url and ibu_id else None
             row["disciplines"] = {
                 code: ranks[ibu_id] for code, ranks in disciplines.items() if ibu_id in ranks
             }

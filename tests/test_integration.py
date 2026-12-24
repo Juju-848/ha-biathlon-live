@@ -16,7 +16,13 @@ S = json.loads((ROOT / "samples/saison_2627.json").read_text())
 API = "https://biathlonresults.com/modules/sportapi/api"
 
 
-def _register(mock, empty_current=False):
+LEADER = "BTNZL12505200201"
+PHOTOS = "https://bthreports.blob.core.windows.net/pub/athletes"
+
+
+def _register(mock, empty_current=False, photo=f"{PHOTOS}/{LEADER}.png", bio_status=200):
+    mock.get(f"{API}/CISBios", params={"IBUId": LEADER}, status=bio_status,
+             json={"IBUId": LEADER, "PhotoURI": photo})
     mock.get(f"{API}/Seasons", json=[
         {"SeasonId": "2728", "Description": "2027/2028", "SortOrder": 150, "IsCurrent": False},
         {"SeasonId": "2627", "Description": "2026/2027", "SortOrder": 149, "IsCurrent": True},
@@ -154,3 +160,21 @@ async def test_js_cards(hass: HomeAssistant, aioclient_mock, freezer, hass_clien
     perrot = next(r for r in rows if r["nom"] == "Eric Perrot")
     assert perrot["prenom"] == "Eric" and perrot["nom_famille"] == "Perrot"
     assert perrot["disciplines"]["SP"] == {"position": 1, "points": 200}
+
+
+@pytest.mark.parametrize(
+    ("kw", "expected"),
+    [
+        ({}, f"{PHOTOS}/BTFRA12906200101.png"),
+        # L'IBU change d'adresse : les photos suivent
+        ({"photo": f"https://x/new/{LEADER}.jpg"}, "https://x/new/BTFRA12906200101.jpg"),
+        # Fiche indisponible ou sans photo : adresse connue, et le classement reste là
+        ({"bio_status": 500}, f"{PHOTOS}/BTFRA12906200101.png"),
+        ({"photo": None}, f"{PHOTOS}/BTFRA12906200101.png"),
+    ],
+)
+async def test_photo_url(hass: HomeAssistant, aioclient_mock, freezer, kw, expected):
+    freezer.move_to("2026-12-22T10:00:00+01:00")
+    await _setup(hass, aioclient_mock, **kw)
+    rows = hass.states.get("sensor.biathlon_classement_hommes").attributes["classement"]
+    assert next(r for r in rows if r["nom"] == "Eric Perrot")["photo"] == expected
