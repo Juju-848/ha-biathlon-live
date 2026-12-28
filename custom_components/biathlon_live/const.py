@@ -8,6 +8,9 @@ API_BASE = "https://biathlonresults.com/modules/sportapi/api"
 # Adresse des photos si l'IBU ne la donne pas ({} = identifiant de l'athlète)
 PHOTO_URL = "https://bthreports.blob.core.windows.net/pub/athletes/{}.png"
 
+# Copie des réponses de l'IBU, utilisée quand le service refuse l'accès
+SNAPSHOT_FILE = "saison_2627.json"
+
 # Niveau 1 = Coupe du monde, Championnats du monde et Jeux olympiques
 LEVEL_WORLD_CUP = 1
 

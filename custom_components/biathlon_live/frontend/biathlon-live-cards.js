@@ -7,7 +7,7 @@
  *   custom:biathlon-calendar-card   Étapes de la saison, Championnats du monde compris
  */
 
-const CARDS_VERSION = "0.1.2";
+const CARDS_VERSION = "0.1.3";
 
 // Home Assistant remplace le registre des éléments (window.customElements) à son démarrage.
 // Une carte déclarée avant ce moment lui reste inconnue (« Erreur de configuration »).
@@ -410,6 +410,7 @@ class BiathlonStandingsCard extends BiathlonCardBase {
   static css = `
     .bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
     .bar .head { flex: 1; min-width: 0; }
+    .stamp { margin-top: 4px; font-size: 12px; color: var(--bia-muted); }
     .tabs { display: flex; gap: 2px; margin: 14px 16px 0 0; padding: 3px; border-radius: 999px; background: var(--bia-surface-2); flex: none; }
     .tab { font: inherit; font-size: 13px; font-weight: 700; border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer; background: none; color: var(--bia-text); }
     .tab[aria-selected="true"] { background: var(--bia-accent); color: #fff; }
@@ -535,8 +536,11 @@ class BiathlonStandingsCard extends BiathlonCardBase {
     const subtitle = first
       ? `Nouvelle saison le ${fmt(h, first.start, { day: "numeric", month: "long" })}`
       : `${both ? "" : `${TABS[cat]} · `}Saison ${a.saison || ""}`;
+    const stamp = a.donnees_du
+      ? `<div class="stamp">Points relevés le ${fmt(h, new Date(`${a.donnees_du}T12:00:00Z`), { day: "numeric", month: "long" })}, mise à jour en pause</div>`
+      : "";
     const head = `<div class="bar"><div class="head clickable" tabindex="0" role="button" aria-expanded="${this._expanded}" data-action="card" data-entity="${standingsId(cat)}">
-        <h3>${a.saison_precedente ? `Classement final ${esc(a.saison)}` : "Classement général"}</h3><span class="eyebrow">${esc(subtitle)}</span>
+        <h3>${a.saison_precedente ? `Classement final ${esc(a.saison)}` : "Classement général"}</h3><span class="eyebrow">${esc(subtitle)}</span>${stamp}
       </div>${tabs}</div>`;
     if (!rows.length) return `<ha-card>${head}<div class="empty">Classement indisponible.</div></ha-card>`;
 

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+import json
 import logging
+from pathlib import Path
 from typing import Any
 
 import aiohttp
@@ -21,6 +23,7 @@ from .const import (
     DOMAIN,
     LEVEL_WORLD_CUP,
     PHOTO_URL,
+    SNAPSHOT_FILE,
     STANDINGS,
     UPDATE_INTERVAL,
     UPDATE_INTERVAL_RACE,
@@ -28,6 +31,14 @@ from .const import (
 from .parse import parse_discipline, parse_photo_url, parse_stage, parse_standings
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class AccessDenied(UpdateFailed):
+    """L'IBU refuse l'accès à ses données."""
+
+
+def _load_snapshot() -> dict[str, Any]:
+    return json.loads((Path(__file__).parent / "data" / SNAPSHOT_FILE).read_text("utf-8"))
 
 
 @dataclass
@@ -38,6 +49,8 @@ class BiathlonData:
     saison_classement: str | None
     etapes: list[dict[str, Any]] = field(default_factory=list)
     classements: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    # Date du relevé quand les données viennent de la copie, None si elles sont en direct
+    donnees_du: str | None = None
 
     def next_stage(self, now: datetime) -> dict[str, Any] | None:
         return next((e for e in self.etapes if e["fin"] > now), None)
@@ -64,14 +77,30 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
         # Épreuves des étapes terminées : elles ne changent plus
         self._past_races: dict[str, list[dict[str, Any]]] = {}
         self._photo_url = PHOTO_URL
+        self._snapshot: dict[str, Any] | None = None
+        self._denied_logged = False
+
+    def _from_snapshot(self, path: str, params: dict[str, Any]) -> Any:
+        snap = self._snapshot
+        if path == "Seasons":
+            return [snap["saison"]]
+        if path == "Events":
+            return snap["events"]
+        if path == "Competitions":
+            return snap["competitions"].get(params["EventId"])
+        if path == "CupResults":
+            return snap["cups"].get(params["CupId"])
+        return None
 
     async def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
+        if self._snapshot is not None:
+            return self._from_snapshot(path, params or {})
         try:
             async with self._session.get(
                 f"{API_BASE}/{path}", params=params, timeout=aiohttp.ClientTimeout(total=30)
             ) as resp:
                 if resp.status in (401, 403):
-                    raise UpdateFailed(
+                    raise AccessDenied(
                         f"L'IBU refuse l'accès à ses données ({path}, HTTP {resp.status}) : "
                         "le service exige peut-être désormais une clé"
                     )
@@ -117,6 +146,22 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
         return standings
 
     async def _async_update_data(self) -> BiathlonData:
+        """Données en direct, sinon copie datée si l'IBU refuse l'accès."""
+        self._snapshot = None
+        try:
+            data = await self._fetch()
+        except AccessDenied as err:
+            if not self._denied_logged:
+                _LOGGER.warning("%s. Utilisation des dernières données relevées", err)
+                self._denied_logged = True
+            self._snapshot = await self.hass.async_add_executor_job(_load_snapshot)
+            data = await self._fetch()
+            data.donnees_du = self._snapshot["releve"]
+        else:
+            self._denied_logged = False
+        return data
+
+    async def _fetch(self) -> BiathlonData:
         seasons = sorted(
             await self._get("Seasons") or [], key=lambda s: s["SortOrder"], reverse=True
         )

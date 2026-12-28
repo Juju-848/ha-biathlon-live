@@ -134,6 +134,7 @@ class RemainingStagesSensor(BiathlonEntity, SensorEntity):
         data = self.coordinator.data
         return {
             "saison": data.saison,
+            "donnees_du": data.donnees_du,
             "total_etapes": len(data.etapes),
             "calendrier": [
                 {**_stage_attr(e), "courses": _races_attr(e)} for e in data.etapes
@@ -162,6 +163,7 @@ class StandingsSensor(BiathlonEntity, SensorEntity):
         data = self.coordinator.data
         return {
             "saison": data.saison_classement,
+            "donnees_du": data.donnees_du,
             "saison_precedente": data.saison_classement is not None
             and data.saison_classement != data.saison,
             "classement": data.classements[self._key],

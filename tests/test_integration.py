@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
 
 ROOT = pathlib.Path(__file__).parent
-S = json.loads((ROOT / "samples/saison_2627.json").read_text())
+S = json.loads((ROOT.parent / "custom_components/biathlon_live/data/saison_2627.json").read_text())
 API = "https://biathlonresults.com/modules/sportapi/api"
 
 
@@ -127,9 +127,8 @@ async def test_during_and_after(hass: HomeAssistant, aioclient_mock, freezer):
     assert "Aucune étape à venir" in await _render(hass, "carte_calendrier.yaml")
 
 
-@pytest.mark.parametrize("status", [401, 500])
-async def test_api_refused(hass: HomeAssistant, aioclient_mock, status):
-    aioclient_mock.get(f"{API}/Seasons", status=status)
+async def test_api_down(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.get(f"{API}/Seasons", status=500)
     entry = MockConfigEntry(domain="biathlon_live")
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
@@ -178,3 +177,26 @@ async def test_photo_url(hass: HomeAssistant, aioclient_mock, freezer, kw, expec
     await _setup(hass, aioclient_mock, **kw)
     rows = hass.states.get("sensor.biathlon_classement_hommes").attributes["classement"]
     assert next(r for r in rows if r["nom"] == "Eric Perrot")["photo"] == expected
+
+
+async def test_access_denied(hass: HomeAssistant, aioclient_mock, freezer):
+    """Accès refusé (401) sur les données : copie datée, puis retour au direct."""
+    freezer.move_to("2026-12-28T19:00:00+01:00")
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(f"{API}/Seasons", json=[S["saison"]])
+    aioclient_mock.get(f"{API}/Events", status=401)
+    entry = MockConfigEntry(domain="biathlon_live")
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    men = hass.states.get("sensor.biathlon_classement_hommes")
+    assert men.state == "Campbell Wright" and men.attributes["donnees_du"] == "2026-12-22"
+    assert hass.states.get("sensor.biathlon_prochaine_etape").state == "Pokljuka"
+
+    aioclient_mock.clear_requests()
+    _register(aioclient_mock)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    men = hass.states.get("sensor.biathlon_classement_hommes")
+    assert men.state == "Campbell Wright" and men.attributes["donnees_du"] is None

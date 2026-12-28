@@ -2,7 +2,7 @@
 
 Calendrier et classements de la **Coupe du monde de biathlon**, avec les dates des **Championnats du monde**. Les données viennent de [biathlonresults.com](https://biathlonresults.com), le site de résultats de l'IBU. Pas de clé, pas de compte.
 
-> Ce service n'est pas documenté officiellement par l'IBU : il peut changer ou se fermer sans préavis. Dans ce cas, les entités deviennent indisponibles et l'erreur est écrite dans le journal.
+> L'IBU exige une clé pour accéder à ses données depuis fin décembre 2026. En attendant une autre source, l'intégration affiche le calendrier complet de la saison et les classements relevés le 22 décembre 2026 (attribut `donnees_du`). Si l'accès rouvre, elle repasse seule en direct.
 
 ## Installation (Marketplace)
 
