@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import logging
@@ -17,14 +18,17 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    AFTER_RACE,
     CALENDAR_URL,
     DOMAIN,
     FETCH_INTERVAL,
+    HOME_URL,
+    PAGE_STANDINGS,
     STANDINGS,
     UPDATE_INTERVAL,
     UPDATE_INTERVAL_RACE,
 )
-from .parse import parse_page, parse_stage
+from .parse import parse_home, parse_page, parse_stage, parse_standings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,7 +38,7 @@ class BiathlonData:
     """Données consolidées."""
 
     saison: str
-    # L'IBU ne publie pas les points dans ses pages : classements vides pour l'instant
+    # Seuls les premiers du général sont dans les pages de l'IBU, sans les nations
     saison_classement: str | None = None
     etapes: list[dict[str, Any]] = field(default_factory=list)
     classements: dict[str, list[dict[str, Any]]] = field(
@@ -50,7 +54,7 @@ class BiathlonData:
 
 
 class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
-    """Lit le calendrier sur la page publique de l'IBU, quelques fois par jour."""
+    """Lit deux pages publiques de l'IBU, quelques fois par jour."""
 
     config_entry: ConfigEntry
 
@@ -68,6 +72,7 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
         self._page: dict[str, Any] | None = None
         self._fetched: datetime | None = None
         self._failing = False
+        self._standings_failing = False
 
     async def _async_setup(self) -> None:
         self._page = await self._store.async_load()
@@ -75,25 +80,47 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
     async def async_remove_store(self) -> None:
         await self._store.async_remove()
 
-    async def _fetch(self) -> dict[str, Any]:
+    async def _read[T](self, url: str, parse: Callable[[str], T]) -> T:
         try:
-            async with self._session.get(
-                CALENDAR_URL, timeout=aiohttp.ClientTimeout(total=30)
-            ) as resp:
+            async with self._session.get(url, timeout=aiohttp.ClientTimeout(total=30)) as resp:
                 resp.raise_for_status()
-                page = parse_page(await resp.text())
+                return parse(await resp.text())
         except (aiohttp.ClientError, TimeoutError, UnicodeDecodeError) as err:
-            raise UpdateFailed(f"Page de l'IBU inaccessible : {err}") from err
-        except (ValueError, KeyError, TypeError) as err:
-            raise UpdateFailed(f"Page de l'IBU illisible, son format a changé : {err!r}") from err
-        known = (self._page or {}).get("races", {})
+            raise UpdateFailed(f"Page de l'IBU inaccessible ({url}) : {err}") from err
+        except (ValueError, KeyError, TypeError, AttributeError) as err:
+            raise UpdateFailed(
+                f"Page de l'IBU illisible, son format a changé ({url}) : {err!r}"
+            ) from err
+
+    async def _fetch(self) -> dict[str, Any]:
+        page = await self._read(CALENDAR_URL, parse_page)
+        old = self._page or {}
         ids = {event["EventId"] for event in page["events"]}
-        page["races"] = {k: v for k, v in known.items() if k in ids} | page["races"]
+        known = {k: v for k, v in old.get("races", {}).items() if k in ids}
+        page["races"] = known | page["races"]
+        try:
+            page["standings"] = await self._read(HOME_URL, parse_home)
+        except UpdateFailed as err:
+            # Le calendrier ne dépend pas du classement
+            if not self._standings_failing:
+                _LOGGER.warning("%s. Le dernier classement lu est gardé", err)
+            self._standings_failing = True
+            page["standings"] = old.get("standings")
+        else:
+            self._standings_failing = False
         return page
+
+    def _due(self, now: datetime) -> bool:
+        """Toutes les 6 heures, et une fois après chaque course."""
+        if (last := self._fetched) is None or now - last >= FETCH_INTERVAL:
+            return True
+        return any(
+            last < c["fin"] + AFTER_RACE <= now for e in self.data.etapes for c in e["courses"]
+        )
 
     async def _async_update_data(self) -> BiathlonData:
         now = dt_util.utcnow()
-        if self._fetched is None or now - self._fetched >= FETCH_INTERVAL:
+        if self._due(now):
             try:
                 self._page = await self._fetch()
             except UpdateFailed as err:
@@ -120,4 +147,9 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
             for c in e["courses"]
         )
         self.update_interval = UPDATE_INTERVAL_RACE if racing else UPDATE_INTERVAL
-        return BiathlonData(page["season"], etapes=stages)
+        data = BiathlonData(page["season"], etapes=stages)
+        if top := page.get("standings"):
+            data.saison_classement = top["season"]
+            for key in PAGE_STANDINGS:
+                data.classements[key] = parse_standings(top[key])
+        return data

@@ -15,11 +15,13 @@ from . import samples
 
 ROOT = pathlib.Path(__file__).parent
 URL = "https://www.biathlonworld.com/calendar"
+HOME = "https://www.biathlonworld.com/"
 
 
-async def _setup(hass, mock, text=None):
+async def _setup(hass, mock, text=None, home=None):
     await hass.config.async_set_time_zone("Europe/Paris")
     mock.get(URL, text=text or samples.page())
+    mock.get(HOME, **(home or {"text": samples.home()}))
     entry = MockConfigEntry(domain="biathlon_live", title="Biathlon")
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
@@ -75,33 +77,64 @@ async def test_calendar(hass: HomeAssistant, aioclient_mock, freezer):
     assert "| 🏆 |" in out and "Championnats du monde – Otepää" in out and "10–21 févr." in out
 
 
-async def test_standings_paused(hass: HomeAssistant, aioclient_mock, freezer):
+async def test_podiums(hass: HomeAssistant, aioclient_mock, freezer):
     freezer.move_to("2026-12-22T10:00:00+01:00")
     await _setup(hass, aioclient_mock)
-    for key in ("hommes", "femmes", "nations_hommes", "nations_femmes"):
-        state = hass.states.get(f"sensor.biathlon_classement_{key}")
-        assert state.state == "unknown" and state.attributes["classement"] == []
-    assert hass.states.get("select.biathlon_suivi_hommes_1").state == "Aucun"
-    await _render(hass, "carte_classement.yaml")
+    men = hass.states.get("sensor.biathlon_classement_hommes")
+    assert men.state == "Nils Fjellstad" and men.attributes["saison"] == "2026/2027"
+    assert men.attributes["saison_precedente"] is False
+    rows = men.attributes["classement"]
+    assert [(r["position"], r["nom"], r["ecart_leader"]) for r in rows] == [
+        (1, "Nils Fjellstad", 0), (2, "Luc Moreau", 26), (3, "Karl Steinbach", 26)]
+    assert hass.states.get("sensor.biathlon_classement_femmes").state == "Anna Lindmark"
+    assert hass.states.get("sensor.biathlon_classement_nations_hommes").state == "unknown"
+    out = await _render(hass, "carte_classement.yaml")
+    assert "🥇 <b>Nils Fjellstad</b>" in out and "🥉 <b>Ingrid Solheim</b>" in out
 
 
-async def test_one_page_every_six_hours(hass: HomeAssistant, aioclient_mock, freezer):
-    """La page est peu lue ; les horaires déjà vus restent quand elle change d'étape."""
+async def test_previous_season(hass: HomeAssistant, aioclient_mock, freezer):
+    freezer.move_to("2026-10-01T10:00:00+02:00")
+    await _setup(hass, aioclient_mock, home={"text": samples.home("2526")})
+    men = hass.states.get("sensor.biathlon_classement_hommes")
+    assert men.attributes["saison"] == "2025/2026" and men.attributes["saison_precedente"]
+
+
+@pytest.mark.parametrize("answer", [{"status": 500}, {"text": "<html>refonte</html>"}])
+async def test_home_down(hass: HomeAssistant, aioclient_mock, freezer, answer):
+    """Sans la page d'accueil, le calendrier marche et le dernier podium est gardé."""
+    freezer.move_to("2026-12-22T10:00:00+01:00")
+    entry = await _setup(hass, aioclient_mock, home=answer)
+    assert hass.states.get("sensor.biathlon_prochaine_etape").state == "Valbrune"
+    assert hass.states.get("sensor.biathlon_classement_hommes").state == "unknown"
+    for home, day in (({"text": samples.home()}, 23), (answer, 24)):
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(URL, text=samples.page())
+        aioclient_mock.get(HOME, **home)
+        freezer.move_to(f"2026-12-{day}T10:00:00+01:00")
+        await _refresh(hass, entry)
+        assert hass.states.get("sensor.biathlon_classement_hommes").state == "Nils Fjellstad"
+
+
+async def test_reading_rhythm(hass: HomeAssistant, aioclient_mock, freezer):
+    """6 heures, ou après une course ; les horaires déjà vus restent quand la page change d'étape."""
     freezer.move_to("2027-01-02T12:00:00+01:00")
     entry = await _setup(hass, aioclient_mock)
     assert "Étape en cours" in await _render(hass, "carte_calendrier.yaml")
     assert entry.runtime_data.update_interval.total_seconds() == 300
-    freezer.move_to("2027-01-02T17:00:00+01:00")
-    await _refresh(hass, entry)
-    assert aioclient_mock.call_count == 1
+    # Sprint hommes fini à 12 h 45 : relecture à 13 h 30, une seule fois
+    for clock, calls in (("13:25", 2), ("13:31", 4), ("14:00", 4), ("16:20", 6), ("17:00", 6)):
+        freezer.move_to(f"2027-01-02T{clock}:00+01:00")
+        await _refresh(hass, entry)
+        assert aioclient_mock.call_count == calls, clock
     assert hass.states.get("sensor.biathlon_prochaine_course").attributes["course"] == (
         "Mass start hommes")
 
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL, text=samples.page(shown=2))
-    freezer.move_to("2027-01-02T18:01:00+01:00")
+    aioclient_mock.get(HOME, text=samples.home())
+    freezer.move_to("2027-01-02T22:21:00+01:00")
     await _refresh(hass, entry)
-    assert aioclient_mock.call_count == 1 and _races(hass) == [0, 4, 5, 0]
+    assert aioclient_mock.call_count == 2 and _races(hass) == [0, 4, 5, 0]
 
 
 @pytest.mark.parametrize("answer", [{"status": 500}, {"text": "<html>refonte</html>"}])
@@ -148,6 +181,7 @@ async def test_last_day_and_end(hass: HomeAssistant, aioclient_mock, freezer):
 async def test_config_flow(hass: HomeAssistant, aioclient_mock, freezer, hass_storage):
     freezer.move_to("2026-12-22T10:00:00+01:00")
     aioclient_mock.get(URL, text=samples.page())
+    aioclient_mock.get(HOME, text=samples.home())
     flow = await hass.config_entries.flow.async_init("biathlon_live", context={"source": "user"})
     done = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
     await hass.async_block_till_done()

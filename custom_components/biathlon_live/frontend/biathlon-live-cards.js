@@ -7,7 +7,7 @@
  *   custom:biathlon-calendar-card   Étapes de la saison, Championnats du monde compris
  */
 
-const CARDS_VERSION = "0.1.5";
+const CARDS_VERSION = "0.1.6";
 
 // Home Assistant remplace le registre des éléments (window.customElements) à son démarrage.
 // Une carte déclarée avant ce moment lui reste inconnue (« Erreur de configuration »).
@@ -17,6 +17,8 @@ const CALENDAR = "sensor.biathlon_etapes_restantes";
 const NEXT_STAGE = "sensor.biathlon_prochaine_etape";
 
 // Mention demandée par l'IBU, avec un lien vers la page d'origine
+const STANDINGS_LINK = (text) =>
+  `<a class="source" style="text-align:center" href="https://www.biathlonworld.com/standings" target="_blank" rel="noopener">${text}</a>`;
 const SOURCE = `<a class="source" href="https://www.biathlonworld.com/calendar" target="_blank" rel="noopener">Source: IBU Datacenter</a>`;
 
 /* ------------------------------------------------------------------ outils */
@@ -397,6 +399,9 @@ class BiathlonStageCard extends BiathlonCardBase {
 
 /* ================================================================== CARTE CLASSEMENT */
 
+// Points par discipline : absents des pages publiques de l'IBU
+const hasDetails = (r) => Object.keys(r.disciplines || {}).length > 0;
+
 const TABS = { hommes: "Hommes", femmes: "Femmes" };
 const DISCIPLINES = { SP: "Sprint", PU: "Poursuite", IN: "Individuel", MS: "Mass start" };
 const standingsId = (cat) => `sensor.biathlon_classement_${cat}`;
@@ -427,6 +432,7 @@ class BiathlonStandingsCard extends BiathlonCardBase {
     .avatar img.ready { background: linear-gradient(160deg, #dbe7f3, #8fa9c4); }
     .step .avatar { width: 74px; height: 74px; margin: 8px 0 10px; box-shadow: 0 0 0 4px var(--medal); }
     .step.g .avatar { width: 98px; height: 98px; }
+    .step .avatar ha-icon { --mdc-icon-size: 48px; }
     .nm { font-size: 12px; color: var(--bia-muted); line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .step .ln { font-size: 14px; font-weight: 800; text-transform: uppercase; color: var(--bia-text); line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .step .pts { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--bia-muted); margin: 4px 0 8px; }
@@ -485,6 +491,7 @@ class BiathlonStandingsCard extends BiathlonCardBase {
   }
 
   _attrs(r, cat) {
+    if (!hasDetails(r)) return "";
     const key = this._key(r, cat);
     return `tabindex="0" role="button" aria-expanded="${this._open.has(key)}" data-action="row:${esc(key)}" data-entity="${standingsId(cat)}"`;
   }
@@ -495,7 +502,7 @@ class BiathlonStandingsCard extends BiathlonCardBase {
       .map(([r, cls]) =>
         !r
           ? "<div></div>"
-          : `<div class="step ${cls} clickable" ${this._attrs(r, cat)}>
+          : `<div class="step ${cls} ${hasDetails(r) ? "clickable" : ""}" ${this._attrs(r, cat)}>
           ${this._avatar(r)}
           <div class="nm">${esc(r.prenom)}</div>
           <div class="ln">${esc(r.nom_famille || r.nom)}</div>
@@ -505,15 +512,15 @@ class BiathlonStandingsCard extends BiathlonCardBase {
       )
       .join("")}</div>${rows
       .slice(0, 3)
-      .filter((r) => this._open.has(this._key(r, cat)))
+      .filter((r) => hasDetails(r) && this._open.has(this._key(r, cat)))
       .map((r) => `<div class="row solo"><span class="t">${esc(r.nom)}</span>${this._details(r, cat)}</div>`)
       .join("")}`;
   }
 
   _row(r, cat, fav) {
-    const open = this._open.has(this._key(r, cat));
+    const open = hasDetails(r) && this._open.has(this._key(r, cat));
     const medal = { 1: "g", 2: "s", 3: "b" }[r.position] || "";
-    return `<div class="row ${fav ? "fav" : ""} ${medal} clickable" ${this._attrs(r, cat)}>
+    return `<div class="row ${fav ? "fav" : ""} ${medal} ${hasDetails(r) ? "clickable" : ""}" ${this._attrs(r, cat)}>
       <div class="pos tabular">${esc(r.position)}</div>
       ${this._avatar(r)}
       <div class="who"><div class="ln">${esc(r.nom)}</div><div class="na">${flagImg(r.pays_iso, 40)}${esc(r.pays)}</div></div>
@@ -542,7 +549,7 @@ class BiathlonStandingsCard extends BiathlonCardBase {
     const head = `<div class="bar"><div class="head clickable" tabindex="0" role="button" aria-expanded="${this._expanded}" data-action="card" data-entity="${standingsId(cat)}">
         <h3>${a.saison_precedente ? `Classement final ${esc(a.saison)}` : "Classement général"}</h3><span class="eyebrow">${esc(subtitle)}</span>
       </div>${tabs}</div>`;
-    if (!rows.length) return `<ha-card>${head}<div class="empty">Points indisponibles ici pour le moment.<br><a class="source" style="text-align:center" href="https://www.biathlonworld.com/standings" target="_blank" rel="noopener">Voir le classement sur le site de l'IBU</a></div></ha-card>`;
+    if (!rows.length) return `<ha-card>${head}<div class="empty">Points indisponibles ici pour le moment.<br>${STANDINGS_LINK("Voir le classement sur le site de l'IBU")}</div></ha-card>`;
 
     const nat = this._config.nationalites || ["FRA"];
     const followed = [...(this._config.athletes || []), ...followIds(cat).map((id) => h.states[id]?.state)];
@@ -555,10 +562,12 @@ class BiathlonStandingsCard extends BiathlonCardBase {
       ${podium ? this._podium(rows, cat) : ""}
       ${list.length ? `<div class="rows">${list.map((r) => this._row(r, cat, this._showAll && isFav(r))).join("")}</div>` : ""}
       ${
-        this._config.bouton_tout !== false
+        this._config.bouton_tout !== false && rows.length > 3
           ? `<div class="footer"><button class="btn" data-action="all">${this._showAll ? "Réduire" : `Classement complet (${rows.length})`}</button></div>`
           : ""
       }
+      ${rows.length > 3 ? "" : STANDINGS_LINK("Classement complet sur le site de l'IBU")}
+      ${SOURCE}
     </ha-card>`;
   }
 }

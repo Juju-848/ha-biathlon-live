@@ -14,6 +14,7 @@ from .const import (
     DISCIPLINES,
     DURATIONS,
     ISO2,
+    PAGE_STANDINGS,
     PLACES,
 )
 
@@ -37,11 +38,15 @@ def _int(value: Any) -> int | None:
 _PAGE_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
 
 
-def parse_page(html: str) -> dict[str, Any]:
-    """Saison, étapes et horaires de l'étape affichée, inclus dans la page."""
+def _page_props(html: str) -> dict[str, Any]:
     if not (found := _PAGE_DATA.search(html)):
         raise ValueError("données absentes de la page")
-    props = json.loads(found[1])["props"]["pageProps"]
+    return json.loads(found[1])["props"]["pageProps"]
+
+
+def parse_page(html: str) -> dict[str, Any]:
+    """Saison, étapes et horaires de l'étape affichée, inclus dans la page."""
+    props = _page_props(html)
     events = props["eventInitialState"]["events"]
     if not events:
         raise ValueError("aucune étape dans la page")
@@ -124,3 +129,43 @@ def parse_stage(raw: dict[str, Any], races_raw: list[dict[str, Any]]) -> dict[st
         "fin": end,
         "courses": races,
     }
+
+
+def parse_home(html: str) -> dict[str, Any]:
+    """Premiers du classement général affichés sur la page d'accueil."""
+    cups = _page_props(html)["fallbackSeasonState"]["standings"]
+    out: dict[str, Any] = {"season": None}
+    for key, name in PAGE_STANDINGS.items():
+        cup = cups.get(name) or {}
+        out[key] = cup.get("Rows") or []
+        # CupId : BT2627SWRLCP__SMTS -> 2026/2027
+        if out[key] and (found := re.match(r"BT(\d\d)(\d\d)", cup.get("CupId") or "")):
+            out["season"] = f"20{found[1]}/20{found[2]}"
+    if not out["hommes"] and not out["femmes"]:
+        raise ValueError("aucun classement dans la page")
+    return out
+
+
+def parse_standings(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Lignes d'un classement de l'IBU."""
+    out: list[dict[str, Any]] = []
+    for x in rows:
+        nat = x.get("Nat") or ""
+        given = (x.get("GivenName") or "").strip()
+        family = (x.get("FamilyName") or "").strip().title()
+        out.append(
+            {
+                # À égalité, le rang peut ne pas être un simple nombre
+                "position": _int(x.get("Rank")) or _int(x.get("ResultOrder")),
+                "nom": f"{given} {family}".strip() or x.get("Name"),
+                "prenom": given,
+                "nom_famille": family,
+                "pays": nat,
+                "pays_iso": ISO2.get(nat),
+                "points": _int(x.get("Score")) or 0,
+            }
+        )
+    out.sort(key=lambda r: r["position"] or 999)
+    for row in out:
+        row["ecart_leader"] = out[0]["points"] - row["points"]
+    return out

@@ -41,6 +41,24 @@ SEASON = {"SeasonId": "2627", "Description": "2026/2027"}
 EVENTS = [event for event, _ in _STAGES]
 
 
+def _rows(*rows: tuple) -> list[dict]:
+    return [{"Rank": rank, "ResultOrder": i, "GivenName": given, "FamilyName": family.upper(),
+             "Nat": nat, "Score": str(score)}
+            for i, (rank, given, family, nat, score) in enumerate(rows, 1)]
+
+
+def home(season: str = "2627") -> str:
+    """Page d'accueil de l'IBU, avec les trois premiers de chaque classement."""
+    men = _rows(("1", "Nils", "Fjellstad", "NOR", 451), ("2", "Luc", "Moreau", "FRA", 425),
+                ("=2", "Karl", "Steinbach", "GER", 425))
+    women = _rows(("1", "Anna", "Lindmark", "SWE", 440), ("2", "Clara", "Fontaine", "FRA", 410),
+                  ("3", "Ingrid", "Solheim", "NOR", 380))
+    data = {"props": {"pageProps": {"fallbackSeasonState": {"standings": {
+        "men": {"CupId": f"BT{season}SWRLCP__SMTS", "Rows": men},
+        "women": {"CupId": f"BT{season}SWRLCP__SWTS", "Rows": women}}}}}}
+    return f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script></html>'
+
+
 def page(shown: int = 1, races_of: int | None = None) -> str:
     """Page calendrier de l'IBU, avec les horaires d'une seule étape."""
     data = {"props": {"pageProps": {

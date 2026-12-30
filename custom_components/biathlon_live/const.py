@@ -4,10 +4,14 @@ from datetime import timedelta
 
 DOMAIN = "biathlon_live"
 
-# Page publique lue par l'intégration, et citée comme source
+# Pages publiques lues par l'intégration, et citées comme source
 CALENDAR_URL = "https://www.biathlonworld.com/calendar"
+# L'accueil contient les trois premiers du classement général
+HOME_URL = "https://www.biathlonworld.com/"
 ATTRIBUTION = "Source: IBU Datacenter"
 
+# clé -> nom dans la page d'accueil ; les nations n'y sont pas
+PAGE_STANDINGS: dict[str, str] = {"hommes": "men", "femmes": "women"}
 STANDINGS: tuple[str, ...] = ("hommes", "femmes", "nations_hommes", "nations_femmes")
 
 DISCIPLINES: dict[str, str] = {
@@ -56,8 +60,9 @@ COUNTRIES: dict[str, str] = {
 # Lieux que l'IBU publie sans leurs accents
 PLACES: dict[str, str] = {"Oestersund": "Östersund", "Otepaa": "Otepää"}
 
-# Lecture de la page de l'IBU
+# Lecture des pages de l'IBU, et une fois de plus après chaque course
 FETCH_INTERVAL = timedelta(hours=6)
+AFTER_RACE = timedelta(minutes=45)
 # Calcul local de l'étape et de la course suivantes, sans requête
 UPDATE_INTERVAL = timedelta(minutes=30)
 UPDATE_INTERVAL_RACE = timedelta(minutes=5)

@@ -1,10 +1,10 @@
 # Biathlon Live pour Home Assistant
 
-Calendrier de la **Coupe du monde de biathlon**, avec les dates des **Championnats du monde**. Sans clé ni compte.
+Calendrier et podium du général de la **Coupe du monde de biathlon**, avec les dates des **Championnats du monde**. Sans clé ni compte.
 
-**Source: IBU Datacenter**, d'après la [page calendrier publique de l'IBU](https://www.biathlonworld.com/calendar). Projet personnel, gratuit et non commercial, sans lien avec l'IBU.
+**Source: IBU Datacenter**, d'après les pages publiques de l'IBU : [calendrier](https://www.biathlonworld.com/calendar) et [accueil](https://www.biathlonworld.com/). Projet personnel, gratuit et non commercial, sans lien avec l'IBU.
 
-> **Classements en pause.** Depuis fin décembre 2026, l'IBU réserve l'accès à son API. Ses pages publiques ne contiennent pas les points : les capteurs et la carte du classement restent vides pour l'instant, avec un lien vers le [classement officiel](https://www.biathlonworld.com/standings).
+> **Classements : les trois premiers seulement.** Depuis fin décembre 2026, l'IBU réserve l'accès à son API. Ses pages publiques ne contiennent que le podium du général hommes et femmes. Le reste est sur la [page officielle](https://www.biathlonworld.com/standings).
 
 *English: see [How this project uses IBU data](#how-this-project-uses-ibu-data-english).*
 
@@ -25,7 +25,7 @@ Copie le dossier `custom_components/biathlon_live` dans `/config/custom_componen
 
 This is a free, non-commercial project for personal use at home. It is not affiliated with the IBU.
 
-- It reads one public web page, [biathlonworld.com/calendar](https://www.biathlonworld.com/calendar), once every six hours.
+- It reads two public web pages, [biathlonworld.com/calendar](https://www.biathlonworld.com/calendar) and [the home page](https://www.biathlonworld.com/), every six hours and once after each race.
 - It does not use the IBU Datacenter APIs or any API key.
 - The cards show "Source: IBU Datacenter" with a link to the original page.
 - No IBU data are shipped with the current code. Tests use a fictional season.
@@ -39,13 +39,13 @@ This is a free, non-commercial project for personal use at home. It is not affil
 | `sensor.biathlon_prochaine_etape` | ex. « Pokljuka » | type, manche, pays, debut, fin, en_cours, courses |
 | `sensor.biathlon_prochaine_course` | horodatage | course, categorie, etape |
 | `sensor.biathlon_etapes_restantes` | nombre | calendrier (liste complète, avec les courses) |
-| `sensor.biathlon_classement_hommes` / `_femmes` | vide pour l'instant | saison, saison_precedente, classement (position, nom, pays, points, écart, photo, disciplines) |
+| `sensor.biathlon_classement_hommes` / `_femmes` | leader | saison, saison_precedente, classement (les 3 premiers : position, nom, pays, points, écart) |
 | `sensor.biathlon_classement_nations_hommes` / `_femmes` | vide pour l'instant | classement |
 | `select.biathlon_suivi_hommes_1` à `_3`, `select.biathlon_suivi_femmes_1` à `_3` | athlète choisi ou « Aucun » | athlètes ajoutés à la carte du classement |
 
 ### Bon à savoir
 - Les Championnats du monde sont dans le calendrier (dates et horaires) ; leurs résultats ne sont pas récupérés.
-- La page de l'IBU est lue toutes les 6 heures. Si elle ne répond pas, le dernier calendrier lu est gardé.
+- Les pages de l'IBU sont lues toutes les 6 heures, et une fois après chaque course. Si elles ne répondent pas, les dernières données lues sont gardées.
 - La page ne donne que les horaires d'une étape à la fois, en général la prochaine. Pour les suivantes, seules les dates sont connues, et les horaires s'ajoutent au fil de la saison.
 - L'IBU ne publie pas d'heure de fin : les durées des courses sont estimées.
 
@@ -56,7 +56,7 @@ L'intégration installe elle-même 3 cartes (aucune ressource à ajouter) : **Mo
 | Carte | Contenu |
 |---|---|
 | `custom:biathlon-stage-card` | Étape à venir ou en cours : compte à rebours jusqu'à la prochaine course, une cible par course (blanche une fois courue), horaires dépliables |
-| `custom:biathlon-standings-card` | *En pause.* Classement général hommes / femmes : podium avec photos, athlètes des pays choisis (France par défaut) et athlètes suivis, classement complet. Clic sur un athlète : sprint, poursuite, individuel, mass start |
+| `custom:biathlon-standings-card` | Podium du général hommes / femmes, avec un lien vers le classement complet de l'IBU. Les options sur les athlètes suivis n'ont plus d'effet au-delà des 3 premiers |
 | `custom:biathlon-calendar-card` | Étapes à venir, Championnats du monde compris ; clic sur une étape : horaires des courses |
 
 ```yaml
