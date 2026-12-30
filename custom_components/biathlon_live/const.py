@@ -5,6 +5,8 @@ from datetime import timedelta
 DOMAIN = "biathlon_live"
 
 API_BASE = "https://biathlonresults.com/modules/sportapi/api"
+# En-tête attendu par l'IBU ; la clé est saisie par l'utilisateur, jamais livrée avec le code
+API_KEY_HEADER = "apikey"
 # Adresse des photos si l'IBU ne la donne pas ({} = identifiant de l'athlète)
 PHOTO_URL = "https://bthreports.blob.core.windows.net/pub/athletes/{}.png"
 

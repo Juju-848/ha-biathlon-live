@@ -3,8 +3,39 @@
     "step": {
       "user": {
         "title": "Biathlon Live",
-        "description": "Ajouter le calendrier et les classements de la Coupe du monde de biathlon ?"
+        "description": "Ajouter le calendrier et les classements de la Coupe du monde de biathlon ?",
+        "data": {
+          "api_key": "Clé de l'IBU"
+        },
+        "data_description": {
+          "api_key": "Facultative. Clé personnelle fournie par l'IBU. Elle reste dans ton Home Assistant et n'est envoyée qu'à biathlonresults.com."
+        }
+      },
+      "reconfigure": {
+        "title": "Biathlon Live",
+        "description": "Ajoute, remplace ou retire la clé de l'IBU.",
+        "data": {
+          "api_key": "Clé de l'IBU"
+        },
+        "data_description": {
+          "api_key": "Laisse vide pour retirer la clé enregistrée. Celle-ci n'est jamais affichée."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Biathlon Live",
+        "description": "L'IBU n'accepte plus la clé enregistrée. Saisis-en une nouvelle.",
+        "data": {
+          "api_key": "Clé de l'IBU"
+        }
       }
+    },
+    "error": {
+      "invalid_auth": "L'IBU n'accepte pas cette clé.",
+      "cannot_connect": "Le service de l'IBU ne répond pas. Réessaie plus tard."
+    },
+    "abort": {
+      "reconfigure_successful": "La clé a été mise à jour.",
+      "reauth_successful": "La clé a été mise à jour."
     }
   }
 }

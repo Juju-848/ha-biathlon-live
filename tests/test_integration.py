@@ -1,15 +1,20 @@
 """Intégration et cartes, avec de vraies réponses de l'IBU (22/12/2026)."""
 
 import json
+import logging
 import pathlib
+from unittest.mock import MagicMock
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 import yaml
 
+from custom_components.biathlon_live.coordinator import fetch_json
+from custom_components.biathlon_live.diagnostics import async_get_config_entry_diagnostics
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 ROOT = pathlib.Path(__file__).parent
 S = json.loads((ROOT.parent / "custom_components/biathlon_live/data/saison_2627.json").read_text())
@@ -200,3 +205,89 @@ async def test_access_denied(hass: HomeAssistant, aioclient_mock, freezer):
     await hass.async_block_till_done()
     men = hass.states.get("sensor.biathlon_classement_hommes")
     assert men.state == "Campbell Wright" and men.attributes["donnees_du"] is None
+
+
+KEY = "cle-de-test-0000"
+
+
+def _all_calls_carry_key(mock, key):
+    calls = mock.mock_calls
+    return bool(calls) and all((c[3] or {}).get("apikey") == key for c in calls)
+
+
+async def test_key_setup(hass: HomeAssistant, aioclient_mock, freezer, caplog):
+    """Clé saisie à l'ajout : envoyée dans l'en-tête, absente partout ailleurs."""
+    caplog.set_level(logging.DEBUG)
+    freezer.move_to("2026-12-22T10:00:00+01:00")
+    _register(aioclient_mock)
+    flow = await hass.config_entries.flow.async_init("biathlon_live", context={"source": "user"})
+    done = await hass.config_entries.flow.async_configure(flow["flow_id"], {"api_key": f" {KEY} "})
+    await hass.async_block_till_done()
+    assert done["type"] == "create_entry" and done["data"] == {"api_key": KEY}
+    assert _all_calls_carry_key(aioclient_mock, KEY)
+    assert not any(KEY in str(c[1]) for c in aioclient_mock.mock_calls)
+
+    entry = done["result"]
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert diag["entry"] == {"api_key": "**REDACTED**"} and diag["etapes"] == 11
+    assert KEY not in str(diag)
+    assert KEY not in str([s.as_dict() for s in hass.states.async_all()])
+    assert KEY not in "".join(r.getMessage() for r in caplog.records
+                              if r.name.startswith("custom_components.biathlon_live"))
+
+
+@pytest.mark.parametrize(("status", "error"), [(401, "invalid_auth"), (500, "cannot_connect")])
+async def test_key_rejected(hass: HomeAssistant, aioclient_mock, status, error):
+    aioclient_mock.get(f"{API}/Seasons", json=[S["saison"]])
+    aioclient_mock.get(f"{API}/Events", status=status)
+    flow = await hass.config_entries.flow.async_init("biathlon_live", context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"api_key": KEY})
+    assert result["type"] == "form" and result["errors"] == {"base": error}
+    assert KEY not in str(result["data_schema"].schema)
+
+
+async def test_key_reconfigure(hass: HomeAssistant, aioclient_mock, freezer):
+    """Installation existante sans clé : on l'ajoute, puis on la retire."""
+    freezer.move_to("2026-12-22T10:00:00+01:00")
+    entry = await _setup(hass, aioclient_mock)
+    assert _all_calls_carry_key(aioclient_mock, None)
+    aioclient_mock.mock_calls.clear()
+    for user_input, data in (({"api_key": KEY}, {"api_key": KEY}), ({}, {})):
+        flow = await entry.start_reconfigure_flow(hass)
+        done = await hass.config_entries.flow.async_configure(flow["flow_id"], user_input)
+        await hass.async_block_till_done()
+        assert done["reason"] == "reconfigure_successful" and entry.data == data
+        assert _all_calls_carry_key(aioclient_mock, data.get("api_key"))
+        aioclient_mock.mock_calls.clear()
+
+
+async def test_key_revoked(hass: HomeAssistant, aioclient_mock, freezer, caplog):
+    """Clé révoquée : copie datée, demande d'une nouvelle clé, puis retour au direct."""
+    freezer.move_to("2026-12-28T19:00:00+01:00")
+    aioclient_mock.get(f"{API}/Seasons", json=[S["saison"]])
+    aioclient_mock.get(f"{API}/Events", status=401)
+    entry = MockConfigEntry(domain="biathlon_live", data={"api_key": "ancienne-cle"})
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.data.donnees_du == "2026-12-22"
+    assert "ancienne-cle" not in caplog.text
+    flows = hass.config_entries.flow.async_progress()
+    assert [f["step_id"] for f in flows] == ["reauth_confirm"]
+
+    aioclient_mock.clear_requests()
+    _register(aioclient_mock)
+    done = await hass.config_entries.flow.async_configure(flows[0]["flow_id"], {"api_key": KEY})
+    await hass.async_block_till_done()
+    assert done["reason"] == "reauth_successful" and entry.data == {"api_key": KEY}
+    assert entry.runtime_data.data.donnees_du is None
+
+
+async def test_no_redirect_with_key():
+    """Avec une clé, aucune redirection n'est suivie."""
+    session = MagicMock()
+    session.get.side_effect = TimeoutError
+    for key in (KEY, None):
+        with pytest.raises(UpdateFailed):
+            await fetch_json(session, "Events", None, key)
+        assert session.get.call_args.kwargs["allow_redirects"] is (key is None)

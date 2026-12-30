@@ -3,8 +3,39 @@
     "step": {
       "user": {
         "title": "Biathlon Live",
-        "description": "Add the Biathlon World Cup calendar and standings?"
+        "description": "Add the Biathlon World Cup calendar and standings?",
+        "data": {
+          "api_key": "IBU API key"
+        },
+        "data_description": {
+          "api_key": "Optional. Personal key provided by the IBU. It stays in your Home Assistant and is only sent to biathlonresults.com."
+        }
+      },
+      "reconfigure": {
+        "title": "Biathlon Live",
+        "description": "Add, replace or remove the IBU API key.",
+        "data": {
+          "api_key": "IBU API key"
+        },
+        "data_description": {
+          "api_key": "Leave empty to remove the saved key. The saved key is never displayed."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Biathlon Live",
+        "description": "The IBU no longer accepts the saved key. Enter a new one.",
+        "data": {
+          "api_key": "IBU API key"
+        }
       }
+    },
+    "error": {
+      "invalid_auth": "The IBU does not accept this key.",
+      "cannot_connect": "Unable to reach the IBU service. Try again later."
+    },
+    "abort": {
+      "reconfigure_successful": "The key has been updated.",
+      "reauth_successful": "The key has been updated."
     }
   }
 }

@@ -12,6 +12,7 @@ from typing import Any
 import aiohttp
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -19,6 +20,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     API_BASE,
+    API_KEY_HEADER,
     DISCIPLINE_STANDINGS,
     DOMAIN,
     LEVEL_WORLD_CUP,
@@ -35,6 +37,30 @@ _LOGGER = logging.getLogger(__name__)
 
 class AccessDenied(UpdateFailed):
     """L'IBU refuse l'accès à ses données."""
+
+
+async def fetch_json(
+    session: aiohttp.ClientSession, path: str, params: dict[str, Any] | None, key: str | None
+) -> Any:
+    """Interroge l'IBU. La clé ne voyage que dans l'en-tête, jamais dans l'adresse."""
+    try:
+        async with session.get(
+            f"{API_BASE}/{path}",
+            params=params,
+            headers={API_KEY_HEADER: key} if key else None,
+            # Avec une clé, pas de redirection : elle pourrait partir vers un autre site
+            allow_redirects=not key,
+            timeout=aiohttp.ClientTimeout(total=30),
+        ) as resp:
+            if resp.status in (401, 403):
+                raise AccessDenied(
+                    f"L'IBU refuse l'accès à ses données ({path}, HTTP {resp.status}) : "
+                    + ("la clé n'est pas acceptée" if key else "le service exige une clé")
+                )
+            resp.raise_for_status()
+            return await resp.json(content_type=None)
+    except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+        raise UpdateFailed(f"Erreur API IBU ({path}) : {err}") from err
 
 
 def _load_snapshot() -> dict[str, Any]:
@@ -74,6 +100,7 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
             update_interval=UPDATE_INTERVAL,
         )
         self._session = async_get_clientsession(hass)
+        self._key: str | None = entry.data.get(CONF_API_KEY)
         # Épreuves des étapes terminées : elles ne changent plus
         self._past_races: dict[str, list[dict[str, Any]]] = {}
         self._photo_url = PHOTO_URL
@@ -95,19 +122,7 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
     async def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         if self._snapshot is not None:
             return self._from_snapshot(path, params or {})
-        try:
-            async with self._session.get(
-                f"{API_BASE}/{path}", params=params, timeout=aiohttp.ClientTimeout(total=30)
-            ) as resp:
-                if resp.status in (401, 403):
-                    raise AccessDenied(
-                        f"L'IBU refuse l'accès à ses données ({path}, HTTP {resp.status}) : "
-                        "le service exige peut-être désormais une clé"
-                    )
-                resp.raise_for_status()
-                return await resp.json(content_type=None)
-        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-            raise UpdateFailed(f"Erreur API IBU ({path}) : {err}") from err
+        return await fetch_json(self._session, path, params, self._key)
 
     async def _races(self, event_id: str, end: datetime | None) -> list[dict[str, Any]]:
         if event_id in self._past_races:
@@ -154,6 +169,9 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
             if not self._denied_logged:
                 _LOGGER.warning("%s. Utilisation des dernières données relevées", err)
                 self._denied_logged = True
+            if self._key:
+                # Clé expirée ou révoquée : Home Assistant propose d'en saisir une autre
+                self.config_entry.async_start_reauth(self.hass)
             self._snapshot = await self.hass.async_add_executor_job(_load_snapshot)
             data = await self._fetch()
             data.donnees_du = self._snapshot["releve"]
