@@ -1,4 +1,4 @@
-"""Intégration Biathlon Live : calendrier et classements de la Coupe du monde (IBU)."""
+"""Intégration Biathlon Live : calendrier de la Coupe du monde (IBU)."""
 
 from __future__ import annotations
 
@@ -47,3 +47,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BiathlonConfigEntry) -> 
 
 async def async_unload_entry(hass: HomeAssistant, entry: BiathlonConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: BiathlonConfigEntry) -> None:
+    """Efface le calendrier enregistré."""
+    await BiathlonCoordinator(hass, entry).async_remove_store()

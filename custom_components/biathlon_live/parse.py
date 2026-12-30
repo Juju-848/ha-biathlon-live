@@ -1,8 +1,10 @@
-"""Transformation des réponses de l'API IBU (sans dépendance à Home Assistant)."""
+"""Lecture de la page calendrier de l'IBU (sans dépendance à Home Assistant)."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import json
+import re
 from typing import Any
 
 from .const import (
@@ -32,8 +34,34 @@ def _int(value: Any) -> int | None:
         return None
 
 
+_PAGE_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
+
+
+def parse_page(html: str) -> dict[str, Any]:
+    """Saison, étapes et horaires de l'étape affichée, inclus dans la page."""
+    if not (found := _PAGE_DATA.search(html)):
+        raise ValueError("données absentes de la page")
+    props = json.loads(found[1])["props"]["pageProps"]
+    events = props["eventInitialState"]["events"]
+    if not events:
+        raise ValueError("aucune étape dans la page")
+    shown = (props["eventInitialState"].get("selectedEvent") or {}).get("EventId")
+    races = props.get("competitionsInitialState")
+    # Vérifie que les courses sont bien celles de l'étape affichée
+    races = [
+        r
+        for r in (races if isinstance(races, list) else [])
+        if shown and str(r.get("RaceId") or "").startswith(shown)
+    ]
+    return {
+        "season": props["seasonInitialState"]["currentSeason"]["Description"],
+        "events": events,
+        "races": {shown: races} if races else {},
+    }
+
+
 def parse_race(raw: dict[str, Any]) -> dict[str, Any] | None:
-    """Transforme une épreuve de /Competitions en course."""
+    """Transforme une épreuve de l'IBU en course."""
     start = parse_dt(raw.get("StartTime"))
     if start is None:
         return None
@@ -56,7 +84,7 @@ def parse_race(raw: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def parse_stage(raw: dict[str, Any], races_raw: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Transforme un événement de /Events et ses épreuves en étape."""
+    """Transforme un événement de l'IBU et ses épreuves en étape."""
     races = sorted(
         (r for x in races_raw or [] if (r := parse_race(x))), key=lambda r: r["debut"]
     )
@@ -66,6 +94,9 @@ def parse_stage(raw: dict[str, Any], races_raw: list[dict[str, Any]]) -> dict[st
         # StartDate est le jour d'arrivée des équipes : on préfère la 1re course si connue
         start = parse_dt(raw.get("FirstCompetitionDate")) or parse_dt(raw.get("StartDate"))
         end = parse_dt(raw.get("EndDate"))
+        if end:
+            # L'IBU indique midi : l'étape dure jusqu'au soir du dernier jour
+            end = end.replace(hour=20)
         if start is None:
             return None
         if end is None or end <= start:
@@ -93,58 +124,3 @@ def parse_stage(raw: dict[str, Any], races_raw: list[dict[str, Any]]) -> dict[st
         "fin": end,
         "courses": races,
     }
-
-
-def parse_discipline(raw: dict[str, Any] | None) -> dict[str, dict[str, int | None]]:
-    """Position et points par athlète dans un classement de discipline."""
-    return {
-        x["IBUId"]: {"position": _int(x.get("Rank")), "points": _int(x.get("Score")) or 0}
-        for x in (raw or {}).get("Rows") or []
-        if x.get("IBUId")
-    }
-
-
-def parse_photo_url(raw: dict[str, Any] | None) -> str | None:
-    """Modèle d'adresse des photos, d'après la fiche d'un athlète (/CISBios)."""
-    ibu_id, url = (raw or {}).get("IBUId"), (raw or {}).get("PhotoURI")
-    if not ibu_id or not url or ibu_id not in url:
-        return None
-    return url.replace(ibu_id, "{}")
-
-
-def parse_standings(
-    raw: dict[str, Any] | None,
-    nations: bool = False,
-    disciplines: dict[str, dict[str, dict[str, int | None]]] | None = None,
-    photo_url: str | None = None,
-) -> list[dict[str, Any]]:
-    """Lignes d'un classement de /CupResults."""
-    out: list[dict[str, Any]] = []
-    disciplines = disciplines or {}
-    for x in (raw or {}).get("Rows") or []:
-        ibu_id = x.get("IBUId")
-        nat = x.get("Nat") or ""
-        row: dict[str, Any] = {
-            "position": _int(x.get("Rank")),
-            "pays": nat,
-            "pays_iso": ISO2.get(nat),
-            "points": _int(x.get("Score")) or 0,
-        }
-        if nations:
-            row["nom"] = x.get("Name")
-        else:
-            given = (x.get("GivenName") or "").strip()
-            family = (x.get("FamilyName") or "").strip().title()
-            row["nom"] = f"{given} {family}".strip() or x.get("Name")
-            row["prenom"] = given
-            row["nom_famille"] = family
-            row["photo"] = photo_url.replace("{}", ibu_id) if photo_url and ibu_id else None
-            row["disciplines"] = {
-                code: ranks[ibu_id] for code, ranks in disciplines.items() if ibu_id in ranks
-            }
-        out.append(row)
-    out.sort(key=lambda r: r["position"] or 999)
-    leader = out[0]["points"] if out else 0
-    for row in out:
-        row["ecart_leader"] = leader - row["points"]
-    return out

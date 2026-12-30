@@ -7,7 +7,7 @@
  *   custom:biathlon-calendar-card   Étapes de la saison, Championnats du monde compris
  */
 
-const CARDS_VERSION = "0.1.4";
+const CARDS_VERSION = "0.1.5";
 
 // Home Assistant remplace le registre des éléments (window.customElements) à son démarrage.
 // Une carte déclarée avant ce moment lui reste inconnue (« Erreur de configuration »).
@@ -15,6 +15,9 @@ await customElements.whenDefined("home-assistant");
 
 const CALENDAR = "sensor.biathlon_etapes_restantes";
 const NEXT_STAGE = "sensor.biathlon_prochaine_etape";
+
+// Mention demandée par l'IBU, avec un lien vers la page d'origine
+const SOURCE = `<a class="source" href="https://www.biathlonworld.com/calendar" target="_blank" rel="noopener">Source: IBU Datacenter</a>`;
 
 /* ------------------------------------------------------------------ outils */
 
@@ -112,6 +115,7 @@ const BASE_CSS = `
   .open > .chev { transform: rotate(180deg); }
   .head { padding: 14px 16px 8px; }
   .head h3 { margin: 0 0 2px; font-size: 18px; line-height: 1.2; font-weight: 800; text-transform: uppercase; color: var(--bia-text); }
+  .source { display: block; padding: 4px 16px 10px; text-align: right; font-size: 11px; color: var(--bia-muted); }
   .footer { display: flex; justify-content: center; padding: 4px 0 10px; }
   .btn {
     font: inherit; font-size: 13px; font-weight: 600; color: var(--bia-accent);
@@ -297,7 +301,7 @@ class BiathlonStageCard extends BiathlonCardBase {
     if (!e) return `<ha-card><div class="empty">Aucune étape à venir pour le moment.</div></ha-card>`;
     const live = e.races.find((r) => r.start <= now && now < r.end);
     const next = e.races.find((r) => r.start > now);
-    return `<ha-card>${this._expanded ? this._full(e, stages, live, next, now) : this._compact(e, live, next, now)}</ha-card>`;
+    return `<ha-card>${this._expanded ? this._full(e, stages, live, next, now) : this._compact(e, live, next, now)}${SOURCE}</ha-card>`;
   }
 
   _label(e, total) {
@@ -367,7 +371,7 @@ class BiathlonStageCard extends BiathlonCardBase {
     const h = this._hass;
     const mode = this._config.horaires || "replie";
     if (mode === "masque") return "";
-    if (!e.races.length) return `<div class="note">Horaires des courses pas encore publiés.</div>`;
+    if (!e.races.length) return `<div class="note">Horaires des courses pas encore disponibles.</div>`;
     const open = mode === "deplie" || this._open.has("horaires");
     const days = new Map();
     e.races.forEach((r) => days.set(dayKey(h, r.start), [...(days.get(dayKey(h, r.start)) || []), r]));
@@ -534,11 +538,11 @@ class BiathlonStandingsCard extends BiathlonCardBase {
     const first = a.saison_precedente && stagesOf(h)[0];
     const subtitle = first
       ? `Nouvelle saison le ${fmt(h, first.start, { day: "numeric", month: "long" })}`
-      : `${both ? "" : `${TABS[cat]} · `}Saison ${a.saison || ""}`;
+      : `${both ? "" : `${TABS[cat]} · `}Saison ${a.saison || h.states[CALENDAR]?.attributes.saison || ""}`;
     const head = `<div class="bar"><div class="head clickable" tabindex="0" role="button" aria-expanded="${this._expanded}" data-action="card" data-entity="${standingsId(cat)}">
         <h3>${a.saison_precedente ? `Classement final ${esc(a.saison)}` : "Classement général"}</h3><span class="eyebrow">${esc(subtitle)}</span>
       </div>${tabs}</div>`;
-    if (!rows.length) return `<ha-card>${head}<div class="empty">Classement indisponible.</div></ha-card>`;
+    if (!rows.length) return `<ha-card>${head}<div class="empty">Points indisponibles ici pour le moment.<br><a class="source" style="text-align:center" href="https://www.biathlonworld.com/standings" target="_blank" rel="noopener">Voir le classement sur le site de l'IBU</a></div></ha-card>`;
 
     const nat = this._config.nationalites || ["FRA"];
     const followed = [...(this._config.athletes || []), ...followIds(cat).map((id) => h.states[id]?.state)];
@@ -604,7 +608,7 @@ class BiathlonCalendarCard extends BiathlonCardBase {
     else if (e === next) sub = countdownShort(h, e.start, now);
     const races = e.races.length
       ? e.races.map((r) => `<div><small>${esc(r.nom)}</small><b class="tabular">${dayShort(h, r.start)} · ${time(h, r.start)}</b></div>`).join("")
-      : `<div><small>Horaires</small><b>Pas encore publiés</b></div>`;
+      : `<div><small>Horaires</small><b>Pas encore disponibles</b></div>`;
     const cls = [e === next && "next", e.end <= now && "past", big && "big", open && "open"].filter(Boolean).join(" ");
     return `<div class="stage ${cls} clickable" tabindex="0" role="button" aria-expanded="${open}" data-action="row:${e.key}" data-entity="calendar.biathlon_etapes">
       <div class="rd tabular">${big ? `<ha-icon icon="mdi:trophy"></ha-icon>` : esc(e.manche ?? "–")}</div>
@@ -631,6 +635,7 @@ class BiathlonCalendarCard extends BiathlonCardBase {
       </div>
       ${list.map((e) => this._stage(e, upcoming[0], now)).join("")}
       ${hidden || this._showAll ? `<div class="footer"><button class="btn" data-action="all">${this._showAll ? "Réduire" : `Voir toute la saison (+${hidden})`}</button></div>` : ""}
+      ${SOURCE}
     </ha-card>`;
   }
 }

@@ -1,6 +1,7 @@
-"""Saison fictive au format de l'IBU : athlètes, lieux et points inventés."""
+"""Saison fictive au format de l'IBU : lieux et horaires inventés."""
 
 from datetime import datetime, timedelta
+import json
 
 
 def _race(event: str, cat: str, disc: str, start: str) -> dict:
@@ -15,7 +16,7 @@ def _event(event: str, nr: str, place: str, nat: str, country: str, races: list)
         "SeasonId": "2627", "EventId": event, "EventSeriesNr": nr, "ShortDescription": place,
         "Nat": nat, "NatLong": country, "EventClassificationId": event[:2] + event[6:12],
         "StartDate": (first - timedelta(days=2)).isoformat(),
-        "EndDate": races[-1]["StartTime"], "FirstCompetitionDate": races[0]["StartTime"],
+        "EndDate": races[-1]["StartTime"][:10] + "T12:00:00Z", "FirstCompetitionDate": races[0]["StartTime"],
     }, races
 
 
@@ -36,40 +37,15 @@ _STAGES = [
 ]
 
 
-def _cup(rows: list[tuple]) -> dict:
-    out = []
-    for rank, (given, family, nat, score) in enumerate(rows, 1):
-        ident = f"BTTEST{family.upper()}" if given else nat
-        out.append({"Rank": str(rank), "IBUId": ident, "Name": f"{family.upper()} {given}".strip()
-                    if given else family, "FamilyName": family.upper(), "GivenName": given,
-                    "Nat": nat, "Score": str(score)})
-    return {"Rows": out}
-
-
-_MEN = [("Nils", "Fjellstad", "NOR", 451), ("Luc", "Moreau", "FRA", 425),
-        ("Karl", "Steinbach", "GER", 390), ("Lars", "Bergqvist", "SWE", 350),
-        ("Theo", "Garnier", "FRA", 300), ("Paul", "Lacroix", "FRA", 210)]
-_WOMEN = [("Anna", "Lindmark", "SWE", 440), ("Clara", "Fontaine", "FRA", 410),
-          ("Ingrid", "Solheim", "NOR", 380), ("Eva", "Kofler", "ITA", 320),
-          ("Lea", "Rousset", "FRA", 280)]
-
-
-def _discipline(rows: list[tuple], points: int) -> dict:
-    # Les deux premiers du général sont inversés
-    order = [rows[1], rows[0], *rows[2:]]
-    return _cup([(g, f, n, points - 20 * i) for i, (g, f, n, _) in enumerate(order)])
-
-
-SEASON = {"SeasonId": "2627", "Description": "2026/2027", "SortOrder": 149, "IsCurrent": True}
+SEASON = {"SeasonId": "2627", "Description": "2026/2027"}
 EVENTS = [event for event, _ in _STAGES]
-COMPETITIONS = {event["EventId"]: races for event, races in _STAGES}
-CUPS = {
-    "BT2627SWRLCP__SMTS": _cup(_MEN),
-    "BT2627SWRLCP__SWTS": _cup(_WOMEN),
-    "BT2627SWRLCP__SMNC": _cup([("", "Norway", "NOR", 2400), ("", "France", "FRA", 2300)]),
-    "BT2627SWRLCP__SWNC": _cup([("", "France", "FRA", 2350), ("", "Sweden", "SWE", 2200)]),
-    **{f"BT2627SWRLCP__SM{d}": _discipline(_MEN, 200) for d in ("SP", "PU", "IN", "MS")},
-    **{f"BT2627SWRLCP__SW{d}": _discipline(_WOMEN, 200) for d in ("SP", "PU", "IN", "MS")},
-}
-LEADER = CUPS["BT2627SWRLCP__SMTS"]["Rows"][0]["IBUId"]
-SECOND = CUPS["BT2627SWRLCP__SMTS"]["Rows"][1]["IBUId"]
+
+
+def page(shown: int = 1, races_of: int | None = None) -> str:
+    """Page calendrier de l'IBU, avec les horaires d'une seule étape."""
+    data = {"props": {"pageProps": {
+        "eventInitialState": {"events": EVENTS, "selectedEvent": EVENTS[shown]},
+        "seasonInitialState": {"currentSeason": SEASON},
+        "competitionsInitialState": _STAGES[shown if races_of is None else races_of][1],
+    }}}
+    return f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script></html>'

@@ -4,25 +4,11 @@ from datetime import timedelta
 
 DOMAIN = "biathlon_live"
 
-API_BASE = "https://biathlonresults.com/modules/sportapi/api"
-# En-tête attendu par l'IBU ; la clé est saisie par l'utilisateur, jamais livrée avec le code
-API_KEY_HEADER = "apikey"
-# Adresse des photos si l'IBU ne la donne pas ({} = identifiant de l'athlète)
-PHOTO_URL = "https://bthreports.blob.core.windows.net/pub/athletes/{}.png"
+# Page publique lue par l'intégration, et citée comme source
+CALENDAR_URL = "https://www.biathlonworld.com/calendar"
+ATTRIBUTION = "Source: IBU Datacenter"
 
-# Niveau 1 = Coupe du monde, Championnats du monde et Jeux olympiques
-LEVEL_WORLD_CUP = 1
-
-# clé -> code du classement dans l'identifiant IBU (BT<saison>SWRLCP__<code>)
-STANDINGS: dict[str, str] = {
-    "hommes": "SMTS",
-    "femmes": "SWTS",
-    "nations_hommes": "SMNC",
-    "nations_femmes": "SWNC",
-}
-
-# Classements par discipline, joints au général de chaque athlète
-DISCIPLINE_STANDINGS: tuple[str, ...] = ("SP", "PU", "IN", "MS")
+STANDINGS: tuple[str, ...] = ("hommes", "femmes", "nations_hommes", "nations_femmes")
 
 DISCIPLINES: dict[str, str] = {
     "SP": "Sprint",
@@ -70,6 +56,8 @@ COUNTRIES: dict[str, str] = {
 # Lieux que l'IBU publie sans leurs accents
 PLACES: dict[str, str] = {"Oestersund": "Östersund", "Otepaa": "Otepää"}
 
-UPDATE_INTERVAL = timedelta(hours=1)
-# Rafraîchissement plus fréquent autour d'une course
-UPDATE_INTERVAL_RACE = timedelta(minutes=10)
+# Lecture de la page de l'IBU
+FETCH_INTERVAL = timedelta(hours=6)
+# Calcul local de l'étape et de la course suivantes, sans requête
+UPDATE_INTERVAL = timedelta(minutes=30)
+UPDATE_INTERVAL_RACE = timedelta(minutes=5)

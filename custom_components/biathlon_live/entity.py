@@ -5,13 +5,13 @@ from __future__ import annotations
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import ATTRIBUTION, CALENDAR_URL, DOMAIN
 from .coordinator import BiathlonCoordinator
 
 
 class BiathlonEntity(CoordinatorEntity[BiathlonCoordinator]):
     _attr_has_entity_name = True
-    _attr_attribution = "Données : biathlonresults.com (IBU)"
+    _attr_attribution = ATTRIBUTION
 
     def __init__(self, coordinator: BiathlonCoordinator, platform: str, key: str) -> None:
         super().__init__(coordinator)
@@ -21,7 +21,7 @@ class BiathlonEntity(CoordinatorEntity[BiathlonCoordinator]):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name="Biathlon",
-            manufacturer="IBU / biathlonresults.com",
+            manufacturer="IBU Datacenter",
             entry_type=DeviceEntryType.SERVICE,
-            configuration_url="https://biathlonresults.com",
+            configuration_url=CALENDAR_URL,
         )
