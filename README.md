@@ -2,7 +2,9 @@
 
 Calendrier et classements de la **Coupe du monde de biathlon**, avec les dates des **Championnats du monde**. Les données viennent de [biathlonresults.com](https://biathlonresults.com), le site de résultats de l'IBU.
 
-> L'IBU exige une clé pour accéder à ses données depuis fin décembre 2026. Chacun doit utiliser **sa propre clé, obtenue auprès de l'IBU** : ce dépôt n'en contient aucune. Sans clé, l'intégration affiche le calendrier complet de la saison et les classements relevés le 22 décembre 2026 (attribut `donnees_du`). Si l'accès rouvre, elle repasse seule en direct.
+> L'IBU exige une clé pour accéder à ses données depuis fin décembre 2026. Chacun doit utiliser **sa propre clé, obtenue auprès de l'IBU** : ce dépôt n'en contient aucune, et l'intégration ne fonctionne pas sans clé.
+
+*English: see [Data access and API key](#data-access-and-api-key-english).*
 
 ## Installation (Marketplace)
 
@@ -30,7 +32,7 @@ Saisis-la à l'ajout de l'intégration, ou plus tard : **Paramètres → Apparei
 
 This is a free, non-commercial project for personal use at home. It is not affiliated with the IBU.
 
-- **No key is shipped with this code.** Each user has to enter their own key, obtained from the IBU.
+- **No key and no IBU data are shipped with the current code.** Tests use fictional athletes. Each user has to enter their own key, obtained from the IBU.
 - The key is typed in a masked field and stored only in the user's own Home Assistant. It never appears in entities, in the integration's logs or in diagnostics.
 - It is sent only to `biathlonresults.com`, over HTTPS, in a request header. Redirects are not followed.
 - One update takes about 25 requests: once per hour, and every ten minutes around a race.

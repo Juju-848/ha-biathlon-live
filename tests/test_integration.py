@@ -1,4 +1,4 @@
-"""Intégration et cartes, avec de vraies réponses de l'IBU (22/12/2026)."""
+"""Intégration et cartes, avec une saison fictive au format de l'IBU."""
 
 import json
 import logging
@@ -9,6 +9,8 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 import yaml
 
+from . import samples
+from .samples import LEADER, SECOND
 from custom_components.biathlon_live.coordinator import fetch_json
 from custom_components.biathlon_live.diagnostics import async_get_config_entry_diagnostics
 from homeassistant.config_entries import ConfigEntryState
@@ -17,11 +19,9 @@ from homeassistant.helpers.template import Template
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 ROOT = pathlib.Path(__file__).parent
-S = json.loads((ROOT.parent / "custom_components/biathlon_live/data/saison_2627.json").read_text())
 API = "https://biathlonresults.com/modules/sportapi/api"
 
 
-LEADER = "BTNZL12505200201"
 PHOTOS = "https://bthreports.blob.core.windows.net/pub/athletes"
 
 
@@ -33,10 +33,10 @@ def _register(mock, empty_current=False, photo=f"{PHOTOS}/{LEADER}.png", bio_sta
         {"SeasonId": "2627", "Description": "2026/2027", "SortOrder": 149, "IsCurrent": True},
         {"SeasonId": "2526", "Description": "2025/2026", "SortOrder": 148, "IsCurrent": False},
     ])
-    mock.get(f"{API}/Events", params={"SeasonId": "2627", "Level": 1}, json=S["events"])
-    for event_id, races in S["competitions"].items():
+    mock.get(f"{API}/Events", params={"SeasonId": "2627", "Level": 1}, json=samples.EVENTS)
+    for event_id, races in samples.COMPETITIONS.items():
         mock.get(f"{API}/Competitions", params={"EventId": event_id}, json=races)
-    for cup_id, cup in S["cups"].items():
+    for cup_id, cup in samples.CUPS.items():
         old = cup_id.replace("BT2627", "BT2526")
         mock.get(f"{API}/CupResults", params={"CupId": old}, json=cup)
         mock.get(f"{API}/CupResults", params={"CupId": cup_id},
@@ -64,18 +64,18 @@ async def test_calendar(hass: HomeAssistant, aioclient_mock, freezer):
     assert entry.state is ConfigEntryState.LOADED
 
     stage = hass.states.get("sensor.biathlon_prochaine_etape")
-    assert stage.state == "Pokljuka" and stage.attributes["manche"] == 4
-    assert stage.attributes["pays"] == "Slovénie"
+    assert stage.state == "Valbrune" and stage.attributes["manche"] == 2
+    assert stage.attributes["pays"] == "France"
     race = hass.states.get("sensor.biathlon_prochaine_course")
     assert race.state == "2027-01-02T10:25:00+00:00"
     assert race.attributes["course"] == "Sprint hommes"
     left = hass.states.get("sensor.biathlon_etapes_restantes")
-    assert left.state == "8" and left.attributes["total_etapes"] == 11
+    assert left.state == "3" and left.attributes["total_etapes"] == 4
     worlds = next(e for e in left.attributes["calendrier"] if e["type"] == "mondiaux")
     assert worlds["debut"].startswith("2027-02-10") and worlds["fin"].startswith("2027-02-21")
 
     window = {"start_date_time": "2027-02-01T00:00:00", "end_date_time": "2027-02-28T00:00:00"}
-    for cal, count in (("calendar.biathlon_etapes", 1), ("calendar.biathlon_courses", 12)):
+    for cal, count in (("calendar.biathlon_etapes", 1), ("calendar.biathlon_courses", 5)):
         resp = await hass.services.async_call("calendar", "get_events",
             {"entity_id": cal, **window}, blocking=True, return_response=True)
         assert len(resp[cal]["events"]) == count
@@ -94,22 +94,22 @@ async def test_standings(hass: HomeAssistant, aioclient_mock, freezer):
     freezer.move_to("2026-12-22T10:00:00+01:00")
     await _setup(hass, aioclient_mock)
     men = hass.states.get("sensor.biathlon_classement_hommes")
-    assert men.state == "Campbell Wright" and men.attributes["saison_precedente"] is False
+    assert men.state == "Nils Fjellstad" and men.attributes["saison_precedente"] is False
     assert men.attributes["classement"][1]["ecart_leader"] == 26
-    assert hass.states.get("sensor.biathlon_classement_femmes").state == "Elvira Oeberg"
+    assert hass.states.get("sensor.biathlon_classement_femmes").state == "Anna Lindmark"
     assert hass.states.get("sensor.biathlon_classement_nations_femmes").state == "France"
 
     out = await _render(hass, "carte_classement.yaml")
     print(out)
-    assert "🥇 <b>Campbell Wright</b>" in out and "🥈 <b>Eric Perrot</b>" in out
-    for name in ("Emilien Claude", "Quentin Fillon Maillet", "Julia Simon", "Paula Botet"):
+    assert "🥇 <b>Nils Fjellstad</b>" in out and "🥈 <b>Luc Moreau</b>" in out
+    for name in ("Theo Garnier", "Paul Lacroix", "Clara Fontaine", "Lea Rousset"):
         assert name in out
-    assert "Sebastian Samuelsson" not in out
+    assert "Lars Bergqvist" not in out
     await hass.services.async_call("select", "select_option",
-        {"entity_id": "select.biathlon_suivi_hommes_2", "option": "Sebastian Samuelsson"},
+        {"entity_id": "select.biathlon_suivi_hommes_2", "option": "Lars Bergqvist"},
         blocking=True)
     out = await _render(hass, "carte_classement.yaml")
-    assert out.index("Sebastian Samuelsson") < out.index("Emilien Claude")
+    assert out.index("Lars Bergqvist") < out.index("Theo Garnier")
 
 
 async def test_before_first_race(hass: HomeAssistant, aioclient_mock, freezer):
@@ -159,52 +159,29 @@ async def test_js_cards(hass: HomeAssistant, aioclient_mock, freezer, hass_clien
     assert resp.status == 200 and f'CARDS_VERSION = "{version}"' in await resp.text()
 
     cal = hass.states.get("sensor.biathlon_etapes_restantes").attributes["calendrier"]
-    assert [len(e["courses"]) for e in cal] == [6, 6, 6, 4, 6, 6, 6, 12, 6, 6, 6]
+    assert [len(e["courses"]) for e in cal] == [4, 4, 5, 3]
     rows = hass.states.get("sensor.biathlon_classement_hommes").attributes["classement"]
-    perrot = next(r for r in rows if r["nom"] == "Eric Perrot")
-    assert perrot["prenom"] == "Eric" and perrot["nom_famille"] == "Perrot"
-    assert perrot["disciplines"]["SP"] == {"position": 1, "points": 200}
+    moreau = next(r for r in rows if r["nom"] == "Luc Moreau")
+    assert moreau["prenom"] == "Luc" and moreau["nom_famille"] == "Moreau"
+    assert moreau["disciplines"]["SP"] == {"position": 1, "points": 200}
 
 
 @pytest.mark.parametrize(
     ("kw", "expected"),
     [
-        ({}, f"{PHOTOS}/BTFRA12906200101.png"),
+        ({}, f"{PHOTOS}/{SECOND}.png"),
         # L'IBU change d'adresse : les photos suivent
-        ({"photo": f"https://x/new/{LEADER}.jpg"}, "https://x/new/BTFRA12906200101.jpg"),
+        ({"photo": f"https://x/new/{LEADER}.jpg"}, f"https://x/new/{SECOND}.jpg"),
         # Fiche indisponible ou sans photo : adresse connue, et le classement reste là
-        ({"bio_status": 500}, f"{PHOTOS}/BTFRA12906200101.png"),
-        ({"photo": None}, f"{PHOTOS}/BTFRA12906200101.png"),
+        ({"bio_status": 500}, f"{PHOTOS}/{SECOND}.png"),
+        ({"photo": None}, f"{PHOTOS}/{SECOND}.png"),
     ],
 )
 async def test_photo_url(hass: HomeAssistant, aioclient_mock, freezer, kw, expected):
     freezer.move_to("2026-12-22T10:00:00+01:00")
     await _setup(hass, aioclient_mock, **kw)
     rows = hass.states.get("sensor.biathlon_classement_hommes").attributes["classement"]
-    assert next(r for r in rows if r["nom"] == "Eric Perrot")["photo"] == expected
-
-
-async def test_access_denied(hass: HomeAssistant, aioclient_mock, freezer):
-    """Accès refusé (401) sur les données : copie datée, puis retour au direct."""
-    freezer.move_to("2026-12-28T19:00:00+01:00")
-    await hass.config.async_set_time_zone("Europe/Paris")
-    aioclient_mock.get(f"{API}/Seasons", json=[S["saison"]])
-    aioclient_mock.get(f"{API}/Events", status=401)
-    entry = MockConfigEntry(domain="biathlon_live")
-    entry.add_to_hass(hass)
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    assert entry.state is ConfigEntryState.LOADED
-    men = hass.states.get("sensor.biathlon_classement_hommes")
-    assert men.state == "Campbell Wright" and men.attributes["donnees_du"] == "2026-12-22"
-    assert hass.states.get("sensor.biathlon_prochaine_etape").state == "Pokljuka"
-
-    aioclient_mock.clear_requests()
-    _register(aioclient_mock)
-    await entry.runtime_data.async_refresh()
-    await hass.async_block_till_done()
-    men = hass.states.get("sensor.biathlon_classement_hommes")
-    assert men.state == "Campbell Wright" and men.attributes["donnees_du"] is None
+    assert next(r for r in rows if r["nom"] == "Luc Moreau")["photo"] == expected
 
 
 KEY = "cle-de-test-0000"
@@ -229,7 +206,7 @@ async def test_key_setup(hass: HomeAssistant, aioclient_mock, freezer, caplog):
 
     entry = done["result"]
     diag = await async_get_config_entry_diagnostics(hass, entry)
-    assert diag["entry"] == {"api_key": "**REDACTED**"} and diag["etapes"] == 11
+    assert diag["entry"] == {"api_key": "**REDACTED**"} and diag["etapes"] == 4
     assert KEY not in str(diag)
     assert KEY not in str([s.as_dict() for s in hass.states.async_all()])
     assert KEY not in "".join(r.getMessage() for r in caplog.records
@@ -238,7 +215,7 @@ async def test_key_setup(hass: HomeAssistant, aioclient_mock, freezer, caplog):
 
 @pytest.mark.parametrize(("status", "error"), [(401, "invalid_auth"), (500, "cannot_connect")])
 async def test_key_rejected(hass: HomeAssistant, aioclient_mock, status, error):
-    aioclient_mock.get(f"{API}/Seasons", json=[S["saison"]])
+    aioclient_mock.get(f"{API}/Seasons", json=[samples.SEASON])
     aioclient_mock.get(f"{API}/Events", status=status)
     flow = await hass.config_entries.flow.async_init("biathlon_live", context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"api_key": KEY})
@@ -247,12 +224,12 @@ async def test_key_rejected(hass: HomeAssistant, aioclient_mock, status, error):
 
 
 async def test_key_reconfigure(hass: HomeAssistant, aioclient_mock, freezer):
-    """Installation existante sans clé : on l'ajoute, puis on la retire."""
+    """Installation existante sans clé : on l'ajoute, puis on la remplace."""
     freezer.move_to("2026-12-22T10:00:00+01:00")
     entry = await _setup(hass, aioclient_mock)
     assert _all_calls_carry_key(aioclient_mock, None)
     aioclient_mock.mock_calls.clear()
-    for user_input, data in (({"api_key": KEY}, {"api_key": KEY}), ({}, {})):
+    for user_input, data in (({"api_key": KEY}, {"api_key": KEY}), ({"api_key": "autre"}, {"api_key": "autre"})):
         flow = await entry.start_reconfigure_flow(hass)
         done = await hass.config_entries.flow.async_configure(flow["flow_id"], user_input)
         await hass.async_block_till_done()
@@ -261,16 +238,17 @@ async def test_key_reconfigure(hass: HomeAssistant, aioclient_mock, freezer):
         aioclient_mock.mock_calls.clear()
 
 
-async def test_key_revoked(hass: HomeAssistant, aioclient_mock, freezer, caplog):
-    """Clé révoquée : copie datée, demande d'une nouvelle clé, puis retour au direct."""
+@pytest.mark.parametrize("data", [{}, {"api_key": "ancienne-cle"}])
+async def test_access_denied(hass: HomeAssistant, aioclient_mock, freezer, caplog, data):
+    """Accès refusé, sans clé ou avec une clé révoquée : une clé est demandée."""
     freezer.move_to("2026-12-28T19:00:00+01:00")
-    aioclient_mock.get(f"{API}/Seasons", json=[S["saison"]])
+    aioclient_mock.get(f"{API}/Seasons", json=[samples.SEASON])
     aioclient_mock.get(f"{API}/Events", status=401)
-    entry = MockConfigEntry(domain="biathlon_live", data={"api_key": "ancienne-cle"})
+    entry = MockConfigEntry(domain="biathlon_live", data=data)
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.runtime_data.data.donnees_du == "2026-12-22"
+    assert entry.state is ConfigEntryState.SETUP_ERROR
     assert "ancienne-cle" not in caplog.text
     flows = hass.config_entries.flow.async_progress()
     assert [f["step_id"] for f in flows] == ["reauth_confirm"]
@@ -280,7 +258,15 @@ async def test_key_revoked(hass: HomeAssistant, aioclient_mock, freezer, caplog)
     done = await hass.config_entries.flow.async_configure(flows[0]["flow_id"], {"api_key": KEY})
     await hass.async_block_till_done()
     assert done["reason"] == "reauth_successful" and entry.data == {"api_key": KEY}
-    assert entry.runtime_data.data.donnees_du is None
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_key_required(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.get(f"{API}/Seasons", json=[samples.SEASON])
+    aioclient_mock.get(f"{API}/Events", status=401)
+    flow = await hass.config_entries.flow.async_init("biathlon_live", context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+    assert result["errors"] == {"base": "key_required"}
 
 
 async def test_no_redirect_with_key():

@@ -26,10 +26,8 @@ class BiathlonConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def _check(self, user_input: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
-        """Données à enregistrer et erreurs ; la clé est essayée avant d'être gardée."""
-        key = user_input.get(CONF_API_KEY, "").strip()
-        if not key:
-            return {}, {}
+        """Données à enregistrer et erreurs ; l'accès est essayé avant d'enregistrer."""
+        key = user_input.get(CONF_API_KEY, "").strip() or None
         session = async_get_clientsession(self.hass)
         try:
             seasons = await fetch_json(session, "Seasons", None, key)
@@ -38,10 +36,10 @@ class BiathlonConfigFlow(ConfigFlow, domain=DOMAIN):
                 session, "Events", {"SeasonId": season, "Level": LEVEL_WORLD_CUP}, key
             )
         except AccessDenied:
-            return {}, {"base": "invalid_auth"}
+            return {}, {"base": "invalid_auth" if key else "key_required"}
         except (UpdateFailed, StopIteration, KeyError, TypeError):
             return {}, {"base": "cannot_connect"}
-        return {CONF_API_KEY: key}, {}
+        return ({CONF_API_KEY: key} if key else {}), {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -54,7 +52,7 @@ class BiathlonConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ajoute, remplace ou retire la clé."""
+        """Ajoute ou remplace la clé."""
         errors: dict[str, str] = {}
         if user_input is not None:
             data, errors = await self._check(user_input)
@@ -72,12 +70,10 @@ class BiathlonConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """La clé enregistrée n'est plus acceptée."""
+        """L'IBU refuse l'accès : clé absente ou plus acceptée."""
         errors: dict[str, str] = {}
         if user_input is not None:
             data, errors = await self._check(user_input)
-            if not errors and not data:
-                errors = {"base": "invalid_auth"}
             if not errors:
                 return self.async_update_reload_and_abort(self._get_reauth_entry(), data=data)
         return self.async_show_form(

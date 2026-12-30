@@ -19,7 +19,6 @@ async def async_get_config_entry_diagnostics(
         "entry": async_redact_data(dict(entry.data), {CONF_API_KEY}),
         "saison": data.saison,
         "saison_classement": data.saison_classement,
-        "donnees_du": data.donnees_du,
         "etapes": len(data.etapes),
         "classements": {k: len(v) for k, v in data.classements.items()},
     }

@@ -8,22 +8,22 @@
           "api_key": "IBU API key"
         },
         "data_description": {
-          "api_key": "Optional. Personal key provided by the IBU. It stays in your Home Assistant and is only sent to biathlonresults.com."
+          "api_key": "Personal key provided by the IBU. It stays in your Home Assistant and is only sent to biathlonresults.com."
         }
       },
       "reconfigure": {
         "title": "Biathlon Live",
-        "description": "Add, replace or remove the IBU API key.",
+        "description": "Add or replace the IBU API key.",
         "data": {
           "api_key": "IBU API key"
         },
         "data_description": {
-          "api_key": "Leave empty to remove the saved key. The saved key is never displayed."
+          "api_key": "The saved key is never displayed."
         }
       },
       "reauth_confirm": {
         "title": "Biathlon Live",
-        "description": "The IBU no longer accepts the saved key. Enter a new one.",
+        "description": "The IBU refuses access to its data. Enter a valid personal key.",
         "data": {
           "api_key": "IBU API key"
         }
@@ -31,7 +31,8 @@
     },
     "error": {
       "invalid_auth": "The IBU does not accept this key.",
-      "cannot_connect": "Unable to reach the IBU service. Try again later."
+      "cannot_connect": "Unable to reach the IBU service. Try again later.",
+      "key_required": "The IBU requires a key to access its data."
     },
     "abort": {
       "reconfigure_successful": "The key has been updated.",

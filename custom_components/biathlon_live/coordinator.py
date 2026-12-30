@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-import json
 import logging
-from pathlib import Path
 from typing import Any
 
 import aiohttp
@@ -14,6 +12,7 @@ import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -25,7 +24,6 @@ from .const import (
     DOMAIN,
     LEVEL_WORLD_CUP,
     PHOTO_URL,
-    SNAPSHOT_FILE,
     STANDINGS,
     UPDATE_INTERVAL,
     UPDATE_INTERVAL_RACE,
@@ -35,8 +33,8 @@ from .parse import parse_discipline, parse_photo_url, parse_stage, parse_standin
 _LOGGER = logging.getLogger(__name__)
 
 
-class AccessDenied(UpdateFailed):
-    """L'IBU refuse l'accès à ses données."""
+class AccessDenied(ConfigEntryAuthFailed):
+    """L'IBU refuse l'accès : Home Assistant demande alors une clé."""
 
 
 async def fetch_json(
@@ -63,10 +61,6 @@ async def fetch_json(
         raise UpdateFailed(f"Erreur API IBU ({path}) : {err}") from err
 
 
-def _load_snapshot() -> dict[str, Any]:
-    return json.loads((Path(__file__).parent / "data" / SNAPSHOT_FILE).read_text("utf-8"))
-
-
 @dataclass
 class BiathlonData:
     """Données consolidées."""
@@ -75,8 +69,6 @@ class BiathlonData:
     saison_classement: str | None
     etapes: list[dict[str, Any]] = field(default_factory=list)
     classements: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
-    # Date du relevé quand les données viennent de la copie, None si elles sont en direct
-    donnees_du: str | None = None
 
     def next_stage(self, now: datetime) -> dict[str, Any] | None:
         return next((e for e in self.etapes if e["fin"] > now), None)
@@ -104,24 +96,8 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
         # Épreuves des étapes terminées : elles ne changent plus
         self._past_races: dict[str, list[dict[str, Any]]] = {}
         self._photo_url = PHOTO_URL
-        self._snapshot: dict[str, Any] | None = None
-        self._denied_logged = False
-
-    def _from_snapshot(self, path: str, params: dict[str, Any]) -> Any:
-        snap = self._snapshot
-        if path == "Seasons":
-            return [snap["saison"]]
-        if path == "Events":
-            return snap["events"]
-        if path == "Competitions":
-            return snap["competitions"].get(params["EventId"])
-        if path == "CupResults":
-            return snap["cups"].get(params["CupId"])
-        return None
 
     async def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
-        if self._snapshot is not None:
-            return self._from_snapshot(path, params or {})
         return await fetch_json(self._session, path, params, self._key)
 
     async def _races(self, event_id: str, end: datetime | None) -> list[dict[str, Any]]:
@@ -136,7 +112,7 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
         """Suit l'adresse des photos : l'IBU l'a déjà changée en cours de saison."""
         try:
             athlete = await self._get("CISBios", {"IBUId": rows[0]["IBUId"]})
-        except UpdateFailed as err:
+        except (AccessDenied, UpdateFailed) as err:
             _LOGGER.debug("Adresse des photos non vérifiée : %s", err)
             return
         self._photo_url = parse_photo_url(athlete) or self._photo_url
@@ -161,25 +137,6 @@ class BiathlonCoordinator(DataUpdateCoordinator[BiathlonData]):
         return standings
 
     async def _async_update_data(self) -> BiathlonData:
-        """Données en direct, sinon copie datée si l'IBU refuse l'accès."""
-        self._snapshot = None
-        try:
-            data = await self._fetch()
-        except AccessDenied as err:
-            if not self._denied_logged:
-                _LOGGER.warning("%s. Utilisation des dernières données relevées", err)
-                self._denied_logged = True
-            if self._key:
-                # Clé expirée ou révoquée : Home Assistant propose d'en saisir une autre
-                self.config_entry.async_start_reauth(self.hass)
-            self._snapshot = await self.hass.async_add_executor_job(_load_snapshot)
-            data = await self._fetch()
-            data.donnees_du = self._snapshot["releve"]
-        else:
-            self._denied_logged = False
-        return data
-
-    async def _fetch(self) -> BiathlonData:
         seasons = sorted(
             await self._get("Seasons") or [], key=lambda s: s["SortOrder"], reverse=True
         )

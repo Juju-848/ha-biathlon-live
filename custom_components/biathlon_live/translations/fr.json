@@ -8,22 +8,22 @@
           "api_key": "Clé de l'IBU"
         },
         "data_description": {
-          "api_key": "Facultative. Clé personnelle fournie par l'IBU. Elle reste dans ton Home Assistant et n'est envoyée qu'à biathlonresults.com."
+          "api_key": "Clé personnelle fournie par l'IBU. Elle reste dans ton Home Assistant et n'est envoyée qu'à biathlonresults.com."
         }
       },
       "reconfigure": {
         "title": "Biathlon Live",
-        "description": "Ajoute, remplace ou retire la clé de l'IBU.",
+        "description": "Ajoute ou remplace la clé de l'IBU.",
         "data": {
           "api_key": "Clé de l'IBU"
         },
         "data_description": {
-          "api_key": "Laisse vide pour retirer la clé enregistrée. Celle-ci n'est jamais affichée."
+          "api_key": "La clé enregistrée n'est jamais affichée."
         }
       },
       "reauth_confirm": {
         "title": "Biathlon Live",
-        "description": "L'IBU n'accepte plus la clé enregistrée. Saisis-en une nouvelle.",
+        "description": "L'IBU refuse l'accès à ses données. Saisis une clé personnelle valide.",
         "data": {
           "api_key": "Clé de l'IBU"
         }
@@ -31,7 +31,8 @@
     },
     "error": {
       "invalid_auth": "L'IBU n'accepte pas cette clé.",
-      "cannot_connect": "Le service de l'IBU ne répond pas. Réessaie plus tard."
+      "cannot_connect": "Le service de l'IBU ne répond pas. Réessaie plus tard.",
+      "key_required": "L'IBU exige une clé pour accéder à ses données."
     },
     "abort": {
       "reconfigure_successful": "La clé a été mise à jour.",
