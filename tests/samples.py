@@ -43,7 +43,7 @@ EVENTS = [event for event, _ in _STAGES]
 
 def _rows(*rows: tuple) -> list[dict]:
     return [{"Rank": rank, "ResultOrder": i, "GivenName": given, "FamilyName": family.upper(),
-             "Nat": nat, "Score": str(score)}
+             "Nat": nat, "Score": str(score), "IBUId": f"BTTEST{family.upper()}"}
             for i, (rank, given, family, nat, score) in enumerate(rows, 1)]
 
 

@@ -8,6 +8,8 @@ DOMAIN = "biathlon_live"
 CALENDAR_URL = "https://www.biathlonworld.com/calendar"
 # L'accueil contient les trois premiers du classement général
 HOME_URL = "https://www.biathlonworld.com/"
+# Photo publique d'un athlète, chargée par le navigateur ({} = identifiant IBU)
+PHOTO_URL = "https://bthreports.blob.core.windows.net/pub/athletes/{}.png"
 ATTRIBUTION = "Source: IBU Datacenter"
 
 # clé -> nom dans la page d'accueil ; les nations n'y sont pas

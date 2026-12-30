@@ -39,7 +39,7 @@ This is a free, non-commercial project for personal use at home. It is not affil
 | `sensor.biathlon_prochaine_etape` | ex. « Pokljuka » | type, manche, pays, debut, fin, en_cours, courses |
 | `sensor.biathlon_prochaine_course` | horodatage | course, categorie, etape |
 | `sensor.biathlon_etapes_restantes` | nombre | calendrier (liste complète, avec les courses) |
-| `sensor.biathlon_classement_hommes` / `_femmes` | leader | saison, saison_precedente, classement (les 3 premiers : position, nom, pays, points, écart) |
+| `sensor.biathlon_classement_hommes` / `_femmes` | leader | saison, saison_precedente, classement (les 3 premiers : position, nom, pays, points, écart, photo) |
 | `sensor.biathlon_classement_nations_hommes` / `_femmes` | vide pour l'instant | classement |
 | `select.biathlon_suivi_hommes_1` à `_3`, `select.biathlon_suivi_femmes_1` à `_3` | athlète choisi ou « Aucun » | athlètes ajoutés à la carte du classement |
 
@@ -76,7 +76,7 @@ nombre: 5
 afficher_passes: false
 ```
 
-Les athlètes choisis dans les listes `select.biathlon_suivi_*` s'affichent aussi. Couleur d'accent : variable de thème `biathlon-accent-color`. Les drapeaux viennent de flagcdn.com : le navigateur doit avoir accès à Internet.
+Les athlètes choisis dans les listes `select.biathlon_suivi_*` s'affichent aussi. Couleur d'accent : variable de thème `biathlon-accent-color`. Les drapeaux viennent de flagcdn.com et les photos du serveur de l'IBU (aucune n'est copiée ici) : le navigateur doit avoir accès à Internet.
 
 Le dossier [`dashboard/`](dashboard/) contient aussi deux cartes Markdown, sans JavaScript.
 

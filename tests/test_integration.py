@@ -86,6 +86,7 @@ async def test_podiums(hass: HomeAssistant, aioclient_mock, freezer):
     rows = men.attributes["classement"]
     assert [(r["position"], r["nom"], r["ecart_leader"]) for r in rows] == [
         (1, "Nils Fjellstad", 0), (2, "Luc Moreau", 26), (3, "Karl Steinbach", 26)]
+    assert rows[0]["photo"].endswith("/athletes/BTTESTFJELLSTAD.png")
     assert hass.states.get("sensor.biathlon_classement_femmes").state == "Anna Lindmark"
     assert hass.states.get("sensor.biathlon_classement_nations_hommes").state == "unknown"
     out = await _render(hass, "carte_classement.yaml")

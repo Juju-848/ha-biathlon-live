@@ -15,6 +15,7 @@ from .const import (
     DURATIONS,
     ISO2,
     PAGE_STANDINGS,
+    PHOTO_URL,
     PLACES,
 )
 
@@ -163,6 +164,7 @@ def parse_standings(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "pays": nat,
                 "pays_iso": ISO2.get(nat),
                 "points": _int(x.get("Score")) or 0,
+                "photo": PHOTO_URL.format(x["IBUId"]) if x.get("IBUId") else None,
             }
         )
     out.sort(key=lambda r: r["position"] or 999)
